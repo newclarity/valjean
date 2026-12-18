@@ -1,0 +1,717 @@
+package migrate
+
+import (
+	"fmt"
+	"html"
+	"net/http"
+	"regexp"
+	"sort"
+	"strconv"
+	"strings"
+
+	"github.com/mikeschinkel/go-dt"
+	"github.com/newclarity/valjean/sitespec"
+	"github.com/newclarity/valjean/wpsrc"
+)
+
+// PlanArgs is what BuildPlan needs.
+type PlanArgs struct {
+	// SiteDir is the Hugo site's root.
+	SiteDir  dt.DirPath
+	Specs    []*sitespec.Spec
+	Settings Settings
+}
+
+// Plan is everything a conversion would write.
+type Plan struct {
+	SiteDir   dt.DirPath
+	Settings  Settings
+	Sites     []*SitePlan
+	Pages     []*Page
+	Terms     map[string]map[string]string // Hugo taxonomy → slug → name
+	Redirects *Redirects
+	Media     []*MediaRef
+	Renames   []Rename
+	Months    map[string]bool // "2006-01" of every converted post
+	// Permalinks is the plan for Hugo's permalinks setting.
+	Permalinks *HugoPermalinks
+	// Coverage is every old URL and what it leads to, by site and path.
+	Coverage []OldURL
+	// Shortlinks are the first site's /?p=ID links, for server formats.
+	Shortlinks []Shortlink
+	// Shortcodes are the unconverted shortcodes, by page.
+	Shortcodes []Shortcode
+	// MetaKeys are the postmeta keys on converted posts, most used first.
+	MetaKeys []*metaKey
+	Problems []Problem
+
+	// httpClient, when set, replaces the media download client (for tests).
+	httpClient *http.Client
+}
+
+// SitePlan is one site's part of the plan.
+type SitePlan struct {
+	Spec       *sitespec.Spec
+	Source     *wpsrc.LoadResult
+	Converted  int
+	Drafts     int
+	Skipped    int
+	Redirected int
+	Comments   int
+	// Ignored counts published items of post types the site does not convert.
+	Ignored int
+}
+
+// Page is one page bundle to write.
+type Page struct {
+	Site   string
+	ID     int
+	Type   string
+	WPPath string
+	Path   string
+	Bundle string // directory relative to the site root
+	// Branch is set for a page with pages inside its bundle (nested_pages):
+	// it is written as _index.md, a Hugo section.
+	Branch bool
+	// Featured is the URL path of the featured image, if any.
+	Featured    string
+	frontMatter *frontMatter
+	Body        string
+	Comments    []Comment
+}
+
+// Rename is a path that slug repair changed.
+type Rename struct {
+	Site string
+	Old  string
+	New  string
+}
+
+// Problem is something the user should look at. Fatal problems stop convert.
+type Problem struct {
+	Site    string
+	Path    string
+	Message string
+	Fatal   bool
+}
+
+func (p Problem) String() (s string) {
+	s = p.Message
+	if p.Path != "" {
+		s = p.Path + ": " + s
+	}
+	if p.Site != "" {
+		s = p.Site + " " + s
+	}
+	return s
+}
+
+// HasFatal reports whether any problem stops a conversion.
+func (p *Plan) HasFatal() (fatal bool) {
+	for _, pr := range p.Problems {
+		if pr.Fatal {
+			fatal = true
+			break
+		}
+	}
+	return fatal
+}
+
+var (
+	reDollarN = regexp.MustCompile(`\$\d`)
+	reSlashes = regexp.MustCompile(`/{2,}`)
+)
+
+// planned is a post that will become a page, between the two passes.
+type planned struct {
+	site   *SitePlan
+	post   *wpsrc.Post
+	item   *sitespec.Item
+	wpPath string
+	path   string
+	draft  bool
+	alias  []string
+}
+
+// planner builds a Plan.
+type planner struct {
+	plan     *Plan
+	hosts    *hosts
+	linkMap  map[string]string   // pathKey(old path) → new path
+	byPath   map[string]*planned // pathKey(new path) → entry
+	entries  []*planned
+	media    map[string]*MediaRef
+	metaKeys map[string]*metaKey
+	mojibake map[string][]mojibakePost
+	authors  map[*SitePlan]int
+	explicit map[string]map[string]string
+	mediaRE  *mediaMatcher
+	rules    []linkRule
+}
+
+// linkRule is a redirect rule compiled the way the 404 script applies it:
+// anchored at the start of the path, ignoring case.
+type linkRule struct {
+	re *regexp.Regexp
+	to string
+}
+
+// BuildPlan loads every site and plans the whole conversion without writing.
+func BuildPlan(args PlanArgs) (plan *Plan, err error) {
+	var p *planner
+	var domains, uploads []string
+
+	plan = &Plan{
+		SiteDir:   args.SiteDir,
+		Settings:  args.Settings,
+		Terms:     map[string]map[string]string{},
+		Redirects: newRedirects(),
+		Months:    map[string]bool{},
+	}
+	p = &planner{
+		plan:     plan,
+		linkMap:  map[string]string{},
+		byPath:   map[string]*planned{},
+		media:    map[string]*MediaRef{},
+		metaKeys: map[string]*metaKey{},
+		mojibake: map[string][]mojibakePost{},
+		authors:  map[*SitePlan]int{},
+		explicit: explicitNames(args.Specs),
+	}
+	for _, spec := range args.Specs {
+		var sp *SitePlan
+
+		sp, err = loadSite(spec, args.Settings.ReadBuffer)
+		if err != nil {
+			goto end
+		}
+		plan.Sites = append(plan.Sites, sp)
+		domains = append(domains, spec.Domains...)
+		uploads = append(uploads, uploadsPath(sp))
+	}
+	p.hosts, err = newHosts(domains)
+	if err != nil {
+		goto end
+	}
+	p.mediaRE, err = newMediaMatcher(uploads)
+	if err != nil {
+		goto end
+	}
+	for _, sp := range plan.Sites {
+		p.planPaths(sp)
+	}
+	for _, sp := range plan.Sites {
+		err = p.addUserRedirects(sp)
+		if err != nil {
+			goto end
+		}
+	}
+	plan.Permalinks, err = p.planPermalinks()
+	if err != nil {
+		goto end
+	}
+	for _, e := range p.entries {
+		p.convertEntry(e)
+	}
+	if plan.Permalinks.Used() && plan.Permalinks.Matched == 0 {
+		plan.Permalinks.Action = PermalinksOff
+		plan.Permalinks.Reason = "no post's URL fits the pattern " + plan.Permalinks.Pattern
+	}
+	for _, sp := range plan.Sites {
+		p.redirectTerms(sp)
+	}
+	p.redirectFeeds()
+	p.finish()
+	p.planShortlinks()
+	p.coverage()
+end:
+	return plan, err
+}
+
+// loadSite reads one site's sources.
+func loadSite(spec *sitespec.Spec, readBuffer int64) (sp *SitePlan, err error) {
+	var args wpsrc.LoadArgs
+
+	args.ReadBuffer = readBuffer
+	args.TablePrefix = spec.Sources.TablePrefix
+	args.WXR, err = spec.Path(spec.Sources.WXR)
+	if err != nil {
+		goto end
+	}
+	args.Dump, err = spec.Path(spec.Sources.Dump)
+	if err != nil {
+		goto end
+	}
+	sp = &SitePlan{Spec: spec}
+	sp.Source, err = wpsrc.Load(args)
+	if err != nil {
+		err = WithErr(err, "site", spec.Key)
+	}
+end:
+	return sp, err
+}
+
+// uploadsPath is the URL path a site's uploads are under.
+func uploadsPath(sp *SitePlan) (p string) {
+	p = sp.Spec.Sources.UploadsURLPath
+	if p != "" {
+		p = "/" + strings.Trim(p, "/") + "/"
+		goto end
+	}
+	p = sp.Source.Site.UploadsURLPath()
+end:
+	return p
+}
+
+func (p *planner) problem(site, path, format string, args ...any) {
+	p.plan.Problems = append(p.plan.Problems, Problem{Site: site, Path: path, Message: fmt.Sprintf(format, args...)})
+}
+
+func (p *planner) fatal(site, path, format string, args ...any) {
+	p.plan.Problems = append(p.plan.Problems, Problem{Site: site, Path: path, Message: fmt.Sprintf(format, args...), Fatal: true})
+}
+
+// planPaths decides where every published item of a site goes, so links can
+// be rewritten before any content is converted.
+func (p *planner) planPaths(sp *SitePlan) {
+	var site *wpsrc.Site
+	var key string
+
+	site = sp.Source.Site
+	key = sp.Spec.Key
+	p.plan.Redirects.IDs[key] = map[string]string{}
+	for _, post := range site.SortedPosts() {
+		switch {
+		case post.Type == wpsrc.AttachmentType:
+			p.planAttachment(sp, post)
+		case post.Status != wpsrc.PublishStatus:
+		case !sp.Spec.ConvertsType(post.Type):
+			sp.Ignored++
+		default:
+			p.planPost(sp, post)
+		}
+	}
+}
+
+// wpPath is the path WordPress served a post at.
+func (p *planner) wpPath(site *wpsrc.Site, post *wpsrc.Post) (path string) {
+	path = p.hosts.localPath(post.Link)
+	if path != "" && !strings.Contains(path, "?") {
+		path, _ = splitSuffix(path)
+		goto end
+	}
+	path = permalink(site, post)
+end:
+	return path
+}
+
+func (p *planner) planPost(sp *SitePlan, post *wpsrc.Post) {
+	var e *planned
+	var key string
+	var prev *planned
+	var taken bool
+
+	key = sp.Spec.Key
+	e = &planned{site: sp, post: post}
+	e.wpPath = p.wpPath(sp.Source.Site, post)
+	e.item = sp.Spec.Item(e.wpPath)
+	e.path = e.wpPath
+	if e.item != nil {
+		switch e.item.Action {
+		case sitespec.SkipAction:
+			sp.Skipped++
+			goto end
+		case sitespec.RedirectAction:
+			sp.Redirected++
+			p.plan.Redirects.add(e.wpPath, e.item.To)
+			p.plan.Redirects.IDs[key][strconv.Itoa(post.ID)] = e.item.To
+			p.linkMap[pathKey(e.wpPath)] = e.item.To
+			goto end
+		case sitespec.DraftAction:
+			e.draft = true
+		}
+		if e.item.URL != "" {
+			e.path = "/" + strings.Trim(e.item.URL, "/") + "/"
+		}
+	}
+	if e.path == e.wpPath && sp.Spec.Slugs.Redash && post.Type == wpsrc.PostType {
+		e.path = p.redashed(sp, e)
+	}
+	if e.path == "/" {
+		sp.Skipped++
+		p.problem(key, e.wpPath, "%s %q is the front page; skipped (add an item with url: to convert it)", post.Type, html.UnescapeString(post.Title))
+		goto end
+	}
+	prev, taken = p.byPath[pathKey(e.path)]
+	if taken {
+		p.fatal(key, e.path, "both %s/%d and %s/%d would be at this path; give one an item with url: or action: skip",
+			prev.site.Spec.Key, prev.post.ID, key, post.ID)
+		goto end
+	}
+	p.byPath[pathKey(e.path)] = e
+	if e.path != e.wpPath {
+		e.alias = append(e.alias, e.wpPath)
+		p.linkMap[pathKey(e.wpPath)] = e.path
+	}
+	p.addOldSlugs(e)
+	p.plan.Redirects.IDs[key][strconv.Itoa(post.ID)] = e.path
+	p.entries = append(p.entries, e)
+end:
+	return
+}
+
+// redashed returns the dashed path for an undashed slug, or the path as is.
+func (p *planner) redashed(sp *SitePlan, e *planned) (path string) {
+	var dashed string
+
+	path = e.path
+	dashed = redash(e.wpPath, e.post.Title)
+	if dashed == "" {
+		goto end
+	}
+	path = dashed
+	p.plan.Renames = append(p.plan.Renames, Rename{Site: sp.Spec.Key, Old: e.wpPath, New: dashed})
+end:
+	return path
+}
+
+// addOldSlugs keeps URLs from before a post's slug was edited working.
+func (p *planner) addOldSlugs(e *planned) {
+	var dir, alias string
+
+	dir = e.wpPath[:strings.LastIndex(strings.TrimSuffix(e.wpPath, "/"), "/")+1]
+	for _, old := range e.post.Meta["_wp_old_slug"] {
+		if old == "" || old == e.post.Name {
+			continue
+		}
+		alias = dir + old + "/"
+		if pathKey(alias) == pathKey(e.path) {
+			continue
+		}
+		e.alias = append(e.alias, alias)
+		p.linkMap[pathKey(alias)] = e.path
+	}
+}
+
+// planAttachment redirects an attachment page to its file and adds the
+// file to the media to copy.
+func (p *planner) planAttachment(sp *SitePlan, post *wpsrc.Post) {
+	var file, page string
+
+	file = p.attachmentFile(sp, post)
+	if file == "" {
+		return
+	}
+	p.plan.Redirects.IDs[sp.Spec.Key][strconv.Itoa(post.ID)] = file
+	page = p.hosts.localPath(post.Link)
+	if page == "" || strings.Contains(page, "?") || pathKey(page) == pathKey(file) {
+		return
+	}
+	p.plan.Redirects.add(page, file)
+	p.linkMap[pathKey(page)] = file
+	// The attachment page now redirects to the file, so the file must exist.
+	p.addMedia(file, sp)
+}
+
+// attachmentFile is the URL path of an attachment's file.
+func (p *planner) attachmentFile(sp *SitePlan, post *wpsrc.Post) (file string) {
+	var attached string
+
+	file = p.hosts.localPath(post.AttachmentURL)
+	if file != "" {
+		goto end
+	}
+	file = p.hosts.localPath(post.GUID)
+	if file != "" && strings.Contains(file[strings.LastIndex(file, "/"):], ".") && !strings.Contains(file, "?") {
+		goto end
+	}
+	file = ""
+	attached = post.MetaValue("_wp_attached_file")
+	if attached == "" {
+		goto end
+	}
+	file = uploadsPath(sp) + strings.TrimPrefix(attached, "/")
+end:
+	return file
+}
+
+// rewriter returns the link rewriter for a site's content: links to any of
+// the sites become site-relative, and links to moved items point at their
+// new paths.
+func (p *planner) rewriter() func(string) string {
+	return func(u string) (out string) {
+		var path, base, suffix, mapped string
+		var ok bool
+
+		out = u
+		path = p.hosts.localPath(unwrapPhoton(u))
+		if path == "" {
+			if !strings.HasPrefix(u, "/") || strings.HasPrefix(u, "//") {
+				goto end
+			}
+			path = u
+		}
+		base, suffix = splitSuffix(path)
+		if isMediaPath(base) {
+			// Resizing queries such as ?resize=300,200 mean nothing to a
+			// static host; keep only a #fragment.
+			suffix = fragmentOf(suffix)
+		}
+		mapped, ok = p.linkMap[pathKey(base)]
+		if !ok {
+			mapped, ok = p.ruleTarget(base)
+		}
+		if ok {
+			out = mapped + suffix
+			goto end
+		}
+		out = base + suffix
+	end:
+		return out
+	}
+}
+
+// ruleTarget follows the first redirect rule that matches path, and reports
+// the result only when it lands on a converted or redirected path, so a link
+// is never pointed at a page that does not exist.
+func (p *planner) ruleTarget(path string) (target string, ok bool) {
+	target, ok = p.applyRules(path)
+	if !ok {
+		goto end
+	}
+	_, ok = p.byPath[pathKey(target)]
+	if !ok {
+		target, ok = p.linkMap[pathKey(target)]
+	}
+end:
+	return target, ok
+}
+
+// applyRules returns where the first matching redirect rule sends path.
+func (p *planner) applyRules(path string) (target string, ok bool) {
+	var m []string
+
+	for _, r := range p.rules {
+		m = r.re.FindStringSubmatch(path)
+		if m == nil {
+			continue
+		}
+		target = reDollarN.ReplaceAllStringFunc(r.to, func(ref string) (v string) {
+			var n int
+
+			n = int(ref[1] - '0')
+			if n < len(m) {
+				v = m[n]
+			}
+			return v
+		})
+		target = reSlashes.ReplaceAllString(target, "/")
+		ok = true
+		break
+	}
+	return target, ok
+}
+
+// convertEntry builds one page.
+func (p *planner) convertEntry(e *planned) {
+	var page *Page
+	var fm *frontMatter
+	var post *wpsrc.Post
+	var mapper *termMapper
+	var rewrite func(string) string
+	var c *converter
+	var tms terms
+	var key, desc, image string
+
+	post = e.post
+	key = e.site.Spec.Key
+	rewrite = p.rewriter()
+	c = &converter{
+		rewrite: rewrite,
+		warn: func(msg string) {
+			p.problem(key, e.wpPath, "%s", msg)
+		},
+	}
+	mapper = &termMapper{spec: e.site.Spec, site: e.site.Source.Site, names: p.plan.Terms, explicit: p.explicit}
+	page = &Page{
+		Site:   key,
+		ID:     post.ID,
+		Type:   post.Type,
+		WPPath: e.wpPath,
+		Path:   e.path,
+		Bundle: p.bundleDir(post.Type, e.path),
+	}
+	fm = newFrontMatter()
+	fm.Set("title", pageTitle(post))
+	fm.Set("date", wpLocalTime(post.DateGMT, post.Date))
+	fm.Set("lastmod", lastmod(post))
+	fm.Set("author", p.postAuthor(e))
+	switch {
+	case p.usesPermalink(e, page.Bundle):
+		p.plan.Permalinks.Matched++
+	default:
+		fm.Set("url", e.path)
+	}
+	desc = strings.TrimSpace(decodeEntities(stripTags(post.Excerpt)))
+	// A WordPress excerpt does both jobs: the meta description, and the
+	// summary on list pages (Hugo 0.134+ reads summary:).
+	fm.Set("description", desc)
+	fm.Set("summary", desc)
+	image = p.featuredImage(e)
+	if image != "" {
+		fm.Set("images", []string{image})
+		page.Featured = image
+		p.addMedia(image, e.site)
+	}
+	p.copyMeta(e, fm)
+	p.countMeta(e)
+	p.checkEncoding(e)
+	tms = mapper.postTerms(post, e.item)
+	for _, tax := range tms.sorted() {
+		fm.Set(tax, tms[tax])
+	}
+	fm.Set("aliases", e.alias)
+	if e.draft {
+		fm.Set("draft", true)
+		e.site.Drafts++
+	}
+	fm.Set("wp_site", key)
+	fm.Set("wp_id", post.ID)
+	// Feed readers know each post by the GUID WordPress's feed gave it.
+	if post.GUID != "" {
+		fm.Set("wp_guid", post.GUID)
+	}
+	if post.Type != wpsrc.PostType {
+		fm.Set("wp_type", post.Type)
+	}
+	page.Body = c.convertContent(post.Content)
+	p.findShortcodes(e, post.Content)
+	p.scanMedia(page.Body, e.site)
+	if p.plan.Settings.Comments {
+		page.Comments = comments(post, rewrite)
+		fm.Set("wp_comments", len(page.Comments))
+		e.site.Comments += len(page.Comments)
+	}
+	if e.item != nil {
+		for k, v := range e.item.FrontMatter {
+			fm.Set(k, v)
+		}
+	}
+	page.frontMatter = fm
+	// A month archive lists published posts only; a draft would leave it empty.
+	if post.Type == wpsrc.PostType && !e.draft && len(post.Date) >= 7 {
+		p.plan.Months[post.Date[:7]] = true
+	}
+	e.site.Converted++
+	p.plan.Pages = append(p.plan.Pages, page)
+}
+
+func pageTitle(post *wpsrc.Post) (title string) {
+	title = strings.TrimSpace(decodeEntities(post.Title))
+	if title == "" {
+		title = "(untitled)"
+	}
+	return title
+}
+
+func lastmod(post *wpsrc.Post) (mod string) {
+	mod = wpTime(post.Modified, "")
+	if mod <= wpTime(post.DateGMT, post.Date) {
+		mod = ""
+	}
+	return mod
+}
+
+// bundleDir is where a page's bundle goes, relative to the site root.
+func (p *planner) bundleDir(postType, path string) (dir string) {
+	var s Settings
+
+	s = p.plan.Settings
+	switch postType {
+	case wpsrc.PostType:
+		dir = s.PostsDir
+	case wpsrc.PageType:
+		dir = s.PagesDir
+	default:
+		// A custom type's URLs usually start with its name, which the
+		// section folder already says: /product/mug/ goes in product/mug.
+		dir = s.ContentDir + "/" + postType
+		path = strings.TrimPrefix(strings.Trim(path, "/"), postType+"/")
+	}
+	path = strings.Trim(path, "/")
+	if postType != wpsrc.PostType && !s.NestedPages {
+		// Hugo ignores pages inside another page's bundle, so a child page
+		// goes beside its parent: /about/team/ in about-team. Its url:
+		// keeps the old URL.
+		path = strings.ReplaceAll(path, "/", "-")
+	}
+	dir = strings.TrimSuffix(dir, "/") + "/" + path
+	return dir
+}
+
+// featuredImage is the URL path of a post's featured image, or "".
+func (p *planner) featuredImage(e *planned) (image string) {
+	var id int
+	var att *wpsrc.Post
+	var err error
+
+	id, err = strconv.Atoi(e.post.MetaValue("_thumbnail_id"))
+	if err != nil || id == 0 {
+		goto end
+	}
+	att = e.site.Source.Site.Posts[id]
+	if att == nil {
+		p.problem(e.site.Spec.Key, e.wpPath, "featured image %d not found", id)
+		goto end
+	}
+	image = p.attachmentFile(e.site, att)
+end:
+	return image
+}
+
+// finish sorts what the passes collected.
+func (p *planner) finish() {
+	var refs []*MediaRef
+
+	sort.Slice(p.plan.Pages, func(i, j int) bool {
+		return p.plan.Pages[i].Bundle < p.plan.Pages[j].Bundle
+	})
+	p.placeBundles()
+	p.reportEncoding()
+	p.plan.MetaKeys = p.sortedMetaKeys()
+	sort.Slice(p.plan.Renames, func(i, j int) bool {
+		return p.plan.Renames[i].Old < p.plan.Renames[j].Old
+	})
+	for _, ref := range p.media {
+		refs = append(refs, ref)
+	}
+	sort.Slice(refs, func(i, j int) bool {
+		return refs[i].Path < refs[j].Path
+	})
+	p.plan.Media = refs
+	p.plan.Redirects.resolveChains()
+}
+
+// placeBundles keeps every page where Hugo will find it. Two pages that
+// flattening put in one folder get distinct folders (-2, -3, ...); with
+// nested_pages, a page that has pages inside its folder becomes a section.
+// Pages must be sorted by bundle.
+func (p *planner) placeBundles() {
+	var used map[string]bool
+	var dir string
+
+	used = map[string]bool{}
+	for _, page := range p.plan.Pages {
+		dir = page.Bundle
+		for n := 2; used[dir]; n++ {
+			dir = page.Bundle + "-" + strconv.Itoa(n)
+		}
+		page.Bundle = dir
+		used[dir] = true
+	}
+	for i, page := range p.plan.Pages {
+		if i+1 < len(p.plan.Pages) && strings.HasPrefix(p.plan.Pages[i+1].Bundle, page.Bundle+"/") {
+			page.Branch = true
+		}
+	}
+}

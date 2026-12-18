@@ -1,0 +1,24 @@
+package sitespec
+
+import (
+	"errors"
+)
+
+var (
+	ErrReadingSiteFile     = errors.New("reading site file")
+	ErrParsingSiteFile     = errors.New("parsing site file")
+	ErrWritingSiteFile     = errors.New("writing site file")
+	ErrDuplicateKey        = errors.New("two site files use the same key")
+	ErrInvalidKey          = errors.New("key must be lowercase letters, digits and dashes")
+	ErrNoDomains           = errors.New("domains must list at least one host name")
+	ErrNoSources           = errors.New("sources must name a wxr file, a dump file, or both")
+	ErrInvalidTaxonomy     = errors.New("invalid taxonomy name")
+	ErrInvalidMetaField    = errors.New("invalid front matter field for meta key")
+	ErrInvalidTermTarget   = errors.New("invalid term target; use slug or taxonomy:slug")
+	ErrInvalidAction       = errors.New("invalid item action; use skip, draft or redirect")
+	ErrRedirectNeedsTo     = errors.New("redirect action needs to")
+	ErrItemNeedsPath       = errors.New("item needs a path")
+	ErrEmptyItem           = errors.New("item changes nothing")
+	ErrInvalidRule         = errors.New("invalid redirect rule")
+	ErrInvalidRedirectFile = errors.New("redirect file needs a path")
+)

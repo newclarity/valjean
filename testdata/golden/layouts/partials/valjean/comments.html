@@ -1,0 +1,24 @@
+{{- /*
+  Written by valjean: shows the WordPress comments in a post's comments.json,
+  read-only, replies indented under the comment they answer. Add
+    {{ partial "valjean/comments.html" . }}
+  to your single-page layout where comments should go. Edit freely; valjean
+  never overwrites this file once it exists.
+*/ -}}
+{{- with .Resources.Get "comments.json" }}
+  {{- with . | transform.Unmarshal }}
+<section class="wp-comments" id="comments">
+  <h2>{{ len . }} {{ cond (eq (len .) 1) "comment" "comments" }}</h2>
+  {{- range . }}
+  <article class="wp-comment{{ with .kind }} wp-{{ . }}{{ end }}" id="comment-{{ .id }}"{{ with .depth }} style="margin-left: {{ mul . 2 }}em"{{ end }}>
+    <p class="wp-comment-meta">
+      {{- with .url }}<a href="{{ . }}" rel="nofollow ugc">{{ end }}{{ .author }}{{ with .url }}</a>{{ end -}}
+      , <a href="#comment-{{ .id }}"><time datetime="{{ .date }}">{{ time.Format "January 2, 2006" .date }}</time></a>
+    </p>
+    {{ .html | safeHTML }}
+  </article>
+  {{- end }}
+  <p class="wp-comments-closed">Comments are closed.</p>
+</section>
+  {{- end }}
+{{- end }}

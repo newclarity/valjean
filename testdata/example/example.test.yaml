@@ -1,0 +1,32 @@
+# Site file for the test fixture. It exercises term mapping, item
+# exceptions, slug repair, redirects and media copying.
+key: example
+domains: [example.test]
+sources:
+  wxr: export.xml
+  dump: db.sql
+  docroot: docroot
+taxonomies:
+  category:
+    hugo: categories
+    terms:
+      news: [news, tags:announcements]
+      uncategorized: []
+    names:
+      announcements: Announcements
+add_terms:
+  categories: [archive]
+slugs:
+  redash: true
+items:
+  - path: /2021/dump-only/
+    action: draft
+    front_matter:
+      note: kept as a draft
+redirects:
+  exact:
+    /old-about/: /about/
+  rules:
+    - {from: '/blog(/.*)', to: '/$1'}
+  files:
+    - {path: old-urls.tsv, old: old_url, new: new_path}

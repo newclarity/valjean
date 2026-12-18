@@ -1,0 +1,17 @@
+[
+ {
+  "id": 1,
+  "author": "Alice",
+  "url": "https://alice.example.test",
+  "date": "2020-01-03T15:00:00Z",
+  "html": "<p>Nice post!<br>\nSecond line.</p>\n\n"
+ },
+ {
+  "id": 2,
+  "parent": 1,
+  "author": "Bob",
+  "date": "2020-01-03T16:00:00Z",
+  "depth": 1,
+  "html": "<p>Thanks, Alice.</p>\n\n"
+ }
+]

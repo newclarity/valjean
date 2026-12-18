@@ -1,0 +1,171 @@
+// Package wpsrc reads a WordPress site's content from a WXR export, a
+// mysqldump of its database, or both, into one in-memory model.
+package wpsrc
+
+import (
+	"sort"
+)
+
+// Post types and statuses valjean cares about.
+const (
+	PostType       = "post"
+	PageType       = "page"
+	AttachmentType = "attachment"
+	PublishStatus  = "publish"
+)
+
+// Taxonomy names WordPress uses for its two built-in taxonomies.
+const (
+	CategoryTaxonomy = "category"
+	TagTaxonomy      = "post_tag"
+)
+
+// Option names read from wp_options.
+const (
+	SiteURLOption           = "siteurl"
+	HomeOption              = "home"
+	PermalinkOption         = "permalink_structure"
+	CategoryBaseOption      = "category_base"
+	TagBaseOption           = "tag_base"
+	UploadPathOption        = "upload_path"
+	UploadURLPathOption     = "upload_url_path"
+	defaultUploadsURLPath   = "/wp-content/uploads/"
+	defaultCategoryBasePath = "category"
+	defaultTagBasePath      = "tag"
+)
+
+// Site is everything valjean reads from one WordPress site.
+type Site struct {
+	// Options holds the wp_options values valjean uses, by option name.
+	Options map[string]string
+	// Posts holds posts, pages and attachments, by post ID.
+	Posts map[int]*Post
+	// TermNames maps taxonomy → term slug → display name.
+	TermNames map[string]map[string]string
+	// Authors maps user ID → user_nicename, the author archive's slug. A
+	// WXR export has no nicename, so it is made from the login there.
+	Authors map[int]string
+	// AuthorNames maps user ID → display name.
+	AuthorNames map[int]string
+}
+
+// NewSite returns an empty Site.
+func NewSite() *Site {
+	return &Site{
+		Options:     map[string]string{},
+		Posts:       map[int]*Post{},
+		TermNames:   map[string]map[string]string{},
+		Authors:     map[int]string{},
+		AuthorNames: map[int]string{},
+	}
+}
+
+// Post is one row of wp_posts with its terms, meta and comments.
+type Post struct {
+	ID       int
+	Type     string
+	Status   string
+	Title    string
+	Content  string
+	Excerpt  string
+	Name     string // post_name, the slug
+	Date     string // post_date, site-local "2006-01-02 15:04:05"
+	DateGMT  string
+	Modified string // post_modified_gmt
+	Parent   int
+	Author   int // post_author, a user ID; 0 when only the WXR had the post
+	GUID     string
+	// AttachmentURL is an attachment's file URL, from the WXR export.
+	AttachmentURL string
+	// Link is the post's permalink as the WXR export recorded it; empty when
+	// the post came only from a dump.
+	Link     string
+	Terms    []TermRef
+	Meta     map[string][]string
+	Comments []*Comment
+}
+
+// TermRef is one term a post is filed under.
+type TermRef struct {
+	Taxonomy string
+	Slug     string
+	Name     string
+}
+
+// Comment is one row of wp_comments.
+type Comment struct {
+	ID        int
+	Parent    int
+	Author    string
+	AuthorURL string
+	DateGMT   string
+	Content   string
+	Approved  string
+	Type      string
+}
+
+// MetaValue returns the post's first value for key, or "".
+func (p *Post) MetaValue(key string) (value string) {
+	values := p.Meta[key]
+	if len(values) == 0 {
+		goto end
+	}
+	value = values[0]
+end:
+	return value
+}
+
+// SortedPosts returns the site's posts ordered by ID.
+func (s *Site) SortedPosts() (posts []*Post) {
+	posts = make([]*Post, 0, len(s.Posts))
+	for _, p := range s.Posts {
+		posts = append(posts, p)
+	}
+	sort.Slice(posts, func(i, j int) bool {
+		return posts[i].ID < posts[j].ID
+	})
+	return posts
+}
+
+// AddTermName records a term's display name unless one is already known.
+func (s *Site) AddTermName(taxonomy, slug, name string) {
+	names := s.TermNames[taxonomy]
+	if names == nil {
+		names = map[string]string{}
+		s.TermNames[taxonomy] = names
+	}
+	if names[slug] != "" {
+		goto end
+	}
+	names[slug] = name
+end:
+	return
+}
+
+// UploadsURLPath is the URL path WordPress serves uploads from, such as
+// "/wp-content/uploads/", always with leading and trailing slashes.
+func (s *Site) UploadsURLPath() (urlPath string) {
+	urlPath = s.Options[UploadURLPathOption]
+	if urlPath != "" {
+		urlPath = pathOfURL(urlPath)
+		goto end
+	}
+	urlPath = s.Options[UploadPathOption]
+	if urlPath == "" {
+		urlPath = defaultUploadsURLPath
+		goto end
+	}
+	urlPath = pathOfURL(urlPath)
+end:
+	return ensureSlashes(urlPath)
+}
+
+// CategoryBase is the first URL segment of category archives.
+func (s *Site) CategoryBase() string {
+	return baseOrDefault(s.Options[CategoryBaseOption], defaultCategoryBasePath)
+}
+
+// TagBase is the first URL segment of tag archives.
+func (s *Site) TagBase() string {
+	return baseOrDefault(s.Options[TagBaseOption], defaultTagBasePath)
+}

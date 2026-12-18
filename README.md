@@ -1,0 +1,321 @@
+# Valjean: WordPress to Hugo
+
+Convert one or more WordPress sites into a [Hugo](https://gohugo.io/) site, keeping every old URL working.
+
+Valjean reads a WordPress **WXR export** (Tools → Export), a **mysqldump** of the WordPress database, or both. It needs no MySQL server and no PHP. It writes Hugo page bundles with front matter, comments, term pages, media files and redirects. Each site's choices live in a YAML *site file* that you edit and keep in your project.
+
+- **Old URLs keep working.** Each page keeps its WordPress URL. Old slugs, attachment pages, category and tag archives, and redirects you supply all become Hugo aliases or entries in `static/redirects.json`. Valjean can also write `_redirects` (Netlify, Cloudflare Pages), `.htaccess` (Apache) and nginx files.
+- **Content converts to Markdown.** Classic-editor and Gutenberg posts, captions, code blocks from the common highlighters, footnotes, embeds and in-page anchors all convert, and editor leftovers are cleaned up. See [Content](#content).
+- **Links between your posts are rewritten.** A link to any of your domains becomes site-relative. A link to a post that moved points at its new URL.
+- **Media is copied.** Files come from a copy of the old web root if you have one. Otherwise Valjean downloads them from the live site, one at a time with a pause between requests, and reports anything it could not find. A missing resized copy such as `photo-300x200.jpg` is replaced by its original (`photo.jpg`, then `photo-scaled.jpg`), and the links follow. Jetpack Photon URLs (`i0.wp.com/yoursite/...`) and resizing queries such as `?resize=` on media links are turned back into plain links to the file.
+- **Several sites can merge into one.** Give `convert` several site files. Path collisions between sites are reported before anything is written.
+
+## Install
+
+Valjean needs Go 1.27 or later.
+
+```bash
+go install github.com/newclarity/valjean/cmd/valjean@latest
+```
+
+## Quick start
+
+Run these from the root of your Hugo site. The file names below are examples; use your own.
+
+**1. Draft a site file** from your export and/or dump. `init` reads them and writes `<domain>.yaml`, listing every category and tag, ready to edit:
+
+```bash
+valjean init example.WordPress.2026-12-16.xml example-db.sql
+```
+
+**2. Edit the site file** (see [Site file](#site-file)), then **check** it. `check` reads everything, plans the conversion and reports counts, problems, media and renamed slugs. It writes nothing:
+
+```bash
+valjean check example.com.yaml
+```
+
+**3. Convert:**
+
+```bash
+valjean convert example.com.yaml
+```
+
+`convert` refuses to write into content directories that already hold pages, so it never overwrites your edits by accident. Add `--force` when you really mean to convert again.
+
+### Why a database dump?
+
+WXR exports are often incomplete. On real sites they can miss posts, attachments and metadata. A mysqldump (or phpMyAdmin SQL export) is the whole database. Give both when you can: the dump is the source of truth, and the WXR fills in anything the dump lacks. When one dump holds several WordPress installs, Valjean asks for `--table-prefix` (or `sources.table_prefix` in the site file).
+
+## Content
+
+- **Markdown with some HTML.** Posts from the classic editor and from Gutenberg become Markdown. Tables, iframes, aligned images and captions stay as HTML (see [Hugo settings](#hugo-settings-the-output-needs)). WordPress's automatic paragraphs are applied to classic posts.
+- **Captions.** `[caption]` and Gutenberg's captioned image blocks come out the same way.
+- **Code blocks** become fenced blocks with their language, whichever highlighter wrote them: `<pre lang="x">`, `[code]` and `[sourcecode]`, Prism and highlight.js (`language-x`, `lang-x`), SyntaxHighlighter (`brush: x`, `[php]`, `[css]` and its other language shortcodes, and its Gutenberg block), and Crayon (`lang:x`, `[crayon lang="x"]`). A code block whose class names no language Valjean knows is reported.
+- **Embeds.** A YouTube, Vimeo, X (Twitter), Instagram or GitHub Gist URL alone on its line, in `[embed]`, or in a Gutenberg embed block becomes Hugo's shortcode for it (a `<script>` tag for a gist, since Hugo dropped its gist shortcode). Any other URL stays as it is.
+- **Footnotes and anchors.** `[footnotes]` blocks become Goldmark footnotes. Elements with an `id` keep an anchor, so in-page links and hand-made footnote lists still work.
+- **Cleanup.** Gutenberg block comments, empty paragraphs, style-only spans, and entities double-encoded by old imports (`&amp;#8217;`) in titles, excerpts and term names are removed or fixed.
+- **Summaries.** The first `<!--more-->` stays as Hugo's summary divider, and a post's excerpt becomes both its `description:` and its `summary:`.
+- **Other shortcodes** (`[gallery]`, form plugins and the like) stay in the text. `check` names them with a page count, and `convert` lists every page in `.valjean/unknown-shortcodes.tsv`, so you can write a Hugo shortcode for each or edit the pages.
+
+## Commands
+
+| Command | What it does |
+|---|---|
+| `valjean init <export.xml\|dump.sql>...` | Writes a site file for each WordPress site in the sources. Files for the same site are grouped by their home URL. `--dir` picks where the files go, and `--table-prefix` picks the install in a shared dump. |
+| `valjean check <site.yaml>...` | Plans and reports, writing nothing, including the [URL coverage](#url-coverage) summary and every old URL nothing answers. `-v 2` also lists each renamed slug, missing media file and covered URL. |
+| `valjean convert <site.yaml>...` | Writes the Hugo site. `--throttle 2s` sets the pause between media downloads. `--dry-run` behaves like `check`. |
+| `valjean help [command]` | Shows help. |
+
+Global flags: `--site/-s <dir>` is the Hugo site to write into (default: the current directory), `--force/-f`, `--dry-run`, `--verbosity/-v <0-3>` and `--quiet/-q`.
+
+## Site file
+
+A site file describes one WordPress site. `init` writes a commented one, and paths in it are relative to the file itself. Here is every key:
+
+```yaml
+key: example                 # short id; lowercase letters, digits, dashes
+domains: [example.com, www.example.com, old-name.org]
+                             # every host the site was served from; links to
+                             # any become site-relative; media downloads try
+                             # them in order
+sources:
+  wxr: export.xml            # either or both
+  dump: db.sql
+  table_prefix: wp_          # only when the dump holds several installs
+  docroot: public_html       # a copy of the old web root, for media
+  uploads_url_path: /wp-content/uploads/
+                             # only if the site served uploads elsewhere
+post_types: [post, page]     # default; add custom post types to convert them
+
+taxonomies:                  # WordPress taxonomy → Hugo taxonomy and terms
+  category:
+    hugo: topics             # default: category → categories
+    terms:
+      tutorials: how-to      # rename
+      golang: [go, tags:golang]   # several targets; another taxonomy
+      uncategorized: []      # drop
+    names:
+      how-to: How-To         # display name for a new slug
+  post_tag:
+    hugo: tags               # default: post_tag → tags
+  nav_menu:
+    skip: true               # internal taxonomies are skipped by default
+
+add_terms:                   # added to every page from this site
+  categories: [archive]
+
+authors:                     # author: names, by WordPress nicename
+  jane-doe: Jane Doe         # (author: is written only for sites with
+                             # more than one author, or when this is set)
+
+meta:                        # postmeta copied into front matter
+  _yoast_wpseo_metadesc: description   # meta key: front matter field
+  subtitle: ""               # "" keeps the key as the field name
+
+slugs:
+  redash: true               # "/2004/welcometotherealworld/" becomes
+                             # "/2004/welcome-to-the-real-world/" when the slug
+                             # is the title with its dashes squeezed out (old
+                             # blog imports); the old URL stays as an alias
+
+items:                       # exceptions, by WordPress path
+  - path: /about/
+    action: draft            # or skip, or redirect (with to:)
+  - path: /sample-page/
+    action: redirect
+    to: /
+  - path: /2010/hello-world/
+    url: /hello/             # new URL; the old one becomes an alias
+    terms:
+      categories: {add: [news], remove: [uncategorized]}   # also set: [...]
+    front_matter:
+      featured: true
+
+redirects:                   # redirects from outside WordPress
+  exact:
+    /old-page/: /new-page/
+  rules:                     # regular expressions, tried in order, anchored
+    - {from: '/blog(/.*)', to: '/$1'}   # at the start, ignoring case
+  files:                     # TSV files with a header row
+    - {path: old-urls.tsv, old: old_url, new: new_path}
+```
+
+`meta:` copies plain postmeta values into front matter; a whole number stays a number and a key with several values becomes a list. Values a plugin stored as serialized PHP (`a:2:{...}`) are left out and reported, since there's no safe way to guess what they mean. `convert` lists every meta key your converted posts have, with a count and an example, in `.valjean/meta-keys.tsv`.
+
+Every WordPress term keeps its slug unless you map it. Taxonomies other than `categories` and `tags` must also be listed under `[taxonomies]` in your Hugo config.
+
+## Config file
+
+Tool settings, as opposed to site choices, live in `.valjean/config.json` in the Hugo site. That file is layered over `~/.config/valjean/config.json`, which Valjean creates with the defaults on first run. Each folder is configurable, in case a default clashes with your project.
+
+```json
+{
+  "paths": {
+    "posts": "content/posts",
+    "pages": "content/pages",
+    "content": "content",
+    "static": "static",
+    "data": "data",
+    "reports": ".valjean",
+    "redirects_json": "static/redirects.json",
+    "netlify_redirects": "static/_redirects",
+    "cloudflare_redirects": "static/_redirects",
+    "apache_redirects": "static/.htaccess",
+    "nginx_redirects": ".valjean/nginx-redirects.conf",
+    "nginx_maps": ".valjean/nginx-maps.conf"
+  },
+  "outputs": {
+    "comments": true,
+    "term_pages": true,
+    "date_archives": false,
+    "terms_json": false,
+    "hugo_permalinks": true,
+    "nested_pages": false
+  },
+  "redirects": {
+    "formats": []
+  },
+  "media": {
+    "download": true,
+    "throttle": "1s",
+    "user_agent": "valjean (+https://github.com/newclarity/valjean)",
+    "featured_image": "static"
+  },
+  "front_matter": {
+    "preset": "",
+    "rename": {},
+    "drop": []
+  },
+  "dump": {
+    "read_buffer": "256MB"
+  }
+}
+```
+
+`redirects.formats` takes any of `netlify`, `cloudflare` (Cloudflare Pages), `apache` and `nginx`. `netlify` and `cloudflare` both write `_redirects`, so pick the one for your host.
+
+Hugo ignores a page inside another page's folder, so by default a child page goes beside its parent: WordPress's `/about/team/` is written to `content/pages/about-team/` with `url: /about/team/`, and the URL doesn't change. With `outputs.nested_pages` on, child pages stay inside the parent's folder and the parent becomes `_index.md`, a Hugo section. That keeps the tree, but the parent is then rendered by your theme's list layout, which in many themes lists the children instead of showing the page's text.
+
+`dump.read_buffer` is how much of a database dump Valjean reads at a time, such as `"256MB"` or `"8GB"`, or `"all"` for the whole file at once. Valjean keeps only the rows it uses (the site's WordPress tables, without post revisions), so even a multi-gigabyte dump needs a few gigabytes of memory at most. A bigger buffer uses more memory but in our tests was no faster than the default.
+
+`front_matter` fits the front matter to your theme. `preset` writes the featured image where a theme looks for it: `papermod` (`cover.image`), `stack` (`image`), `ananke` (`featured_image`) or `blowfish` (`featureimage`); `images:` stays for Hugo's own social-card templates. `rename` maps a field Valjean writes to another name, such as `{"description": "summary"}`, and `drop` leaves fields out, such as `["wp_guid", "wp_id"]`. They apply in that order: preset, rename, drop.
+
+`media.featured_image` says where a post's featured image goes. With `static` (the default) it stays at its old path and is listed in the post's `images:`, which Hugo's social-card templates and most themes read. With `bundle` it is also copied into the post's folder as `cover.jpg` (or `.png`, and so on) and `images:` points there, so a theme can resize it with Hugo's image processing. The copy under `static/` stays, because the post body and the old attachment URLs may still link it.
+
+### Permalinks
+
+With `outputs.hugo_permalinks` on (the default), Valjean turns WordPress's permalink setting into a Hugo `permalinks` rule. For example, `/%year%/%postname%/` becomes:
+
+```toml
+[permalinks]
+  posts = "/:year/:contentbasename/"
+```
+
+Posts whose old URL the rule reproduces get no `url:` in their front matter, and new posts you write follow the same pattern. Valjean appends the rule to `hugo.toml` or `hugo.yaml` only when that is safe: the file exists and sets no `permalinks` yet. Nothing else in the file changes. If your config is JSON or a `config/` folder, or already sets permalinks, Valjean leaves it alone, keeps `url:` on every post, and prints the rule for you to add. `:contentbasename` needs Hugo 0.144 or later.
+
+Structures using `%post_id%`, `%category%`, `%author%` or a time of day have no Hugo equivalent, so those posts keep `url:`.
+
+## What gets written
+
+| Output | Where |
+|---|---|
+| Posts | `content/posts/<year>/<slug>/index.md` |
+| Pages | `content/pages/<slug>/index.md`; a child page goes beside its parent (`/about/team/` in `about-team/`) |
+| Other post types named in `post_types` | `content/<type>/<slug>/index.md` |
+| Approved comments | `comments.json` beside each page, and a partial that shows them in `layouts/partials/valjean/` (when `outputs.comments`) |
+| Term pages with display names | `content/<taxonomy>/<slug>/_index.md` (when `outputs.term_pages`) |
+| Year and month archives | `content/dates/<year>/_index.md` and `<month>.md` (when `outputs.date_archives`) |
+| Every term's display name | `data/terms.json` (when `outputs.terms_json`) |
+| Redirects | `static/redirects.json` always, plus the formats you choose |
+| Media | `static/<original path>` |
+| Reports | `.valjean/url-coverage.tsv`, `.valjean/missing-media.tsv`, `.valjean/renamed-slugs.tsv`, `.valjean/unknown-shortcodes.tsv`, `.valjean/meta-keys.tsv` |
+
+Front matter holds `title`, `date` (with the post's original UTC offset), `lastmod` (when the post was edited after it was published), `author` (see [Site file](#site-file)), `url` (the WordPress permalink, unless the [permalinks](#permalinks) rule gives the same URL), `description` and `summary` (the excerpt), `images` (the featured image), fields from `meta:`, one list per taxonomy, `aliases`, `draft`, and `wp_site`, `wp_id`, `wp_guid` (the ID WordPress's feed gave the post), `wp_type` and `wp_comments` (the approved comment count). Fields from an item's `front_matter` are added after these, and config's `front_matter` settings apply last.
+
+### Garbled characters
+
+`check` warns when posts have text like `â€™` where `’` belongs: UTF-8 that was decoded twice, usually because the database stores UTF-8 in latin1 tables. Valjean only warns; it changes nothing. Exporting the database again with `mysqldump --default-character-set=latin1` usually gives clean UTF-8.
+
+### URL coverage
+
+`check` and `convert` rebuild every URL the WordPress site answered and say what each one leads to now:
+
+```
+old URLs 22: page 8, alias 1, redirect 4, draft 1, missing 8
+  example missing author /author/jane-doe/
+  example missing feed /feed/
+```
+
+The list covers the home page and its feeds, published posts and pages, attachment pages, and the category, tag, author, year and month archives that listed at least one published post, plus each term's feed. Each URL is a `page` (a Hugo page is at that URL), an `alias`, a `redirect`, a `rule` (a regex redirect, which only a 404 page script applies), a `draft` (its page was converted as a draft, so the published site lacks it) or `missing`. `convert` writes the full table to `.valjean/url-coverage.tsv`. A WXR export has no author URL slugs, so without a dump Valjean derives them from the login names, which matches WordPress unless a slug was changed by hand. Day archives, pagination and per-post comment feeds are not listed.
+
+### Redirects
+
+Aliases cover each page's own old URLs, and Hugo writes those redirect pages itself. `static/redirects.json` holds everything else, for a 404 page script to use:
+
+- `exact`: old path → new path, such as attachment pages, category and tag archives and their feeds, the site feeds (`/feed/`, `/feed/rss2/`, `/feed/atom/`, `/comments/feed/` and so on, all to Hugo's `/index.xml`), and your exact and file redirects. Chains are resolved to one hop.
+- `rules`: your regular expressions, in order.
+- `ids`: site key → WordPress post ID → new path, for old `?p=123` links.
+
+`_redirects`, `.htaccess` and the nginx files hold the exact redirects. The `netlify`, `apache` and `nginx` formats also redirect old shortlinks, `/?p=123`, `/?page_id=45` and `/?attachment_id=67`, to the post's new URL:
+
+- **Netlify:** forced query-parameter rules (`/ p=123 /2020/hello-world/ 301!`).
+- **Apache:** every redirect is a `mod_rewrite` rule in `.htaccess`. Apache reads that file again on each request, so tens of thousands of redirects add about a tenth of a second to every page; on a site that large, use another format if you can.
+- **nginx:** `map` blocks in `nginx-maps.conf`, which goes inside the `http` block, and the lines that use them in `nginx-redirects.conf`, inside the `server` block. If nginx warns that it could not build an optimal `map_hash`, the redirects still work; setting `map_hash_max_size` higher in the `http` block silences it.
+
+Cloudflare Pages and GitHub Pages can't match query strings, so there the shortlinks need a script that reads the `ids` in `redirects.json`. Post IDs repeat across sites, so with several site files only the first one's shortlinks get server rules; every site's IDs are in `redirects.json`. Shortlinks to pages converted as drafts are left out.
+
+### Hugo settings the output needs
+
+Converted pages keep some HTML: captions, aligned images, tables, embeds, in-page anchors. Hugo drops raw HTML from Markdown unless you allow it, so add this to your Hugo config:
+
+```toml
+[markup.goldmark.renderer]
+  unsafe = true
+```
+
+### Theme notes
+
+- **Images** keep WordPress's alignment classes (`alignleft`, `alignright`, `aligncenter`, `alignnone`), and captions use `wp-caption` and `wp-caption-text`. Style those classes in your theme.
+- **Comments**: each `comments.json` lists a post's approved comments as `{id, parent, depth, author, url, date, kind, html}`, in reading order: oldest first, each reply right after the comment it answers. `convert` also writes `layouts/partials/valjean/comments.html`, which shows them read-only with replies indented and `#comment-123` anchors, so old links to a comment still land on it. Add `{{ partial "valjean/comments.html" . }}` to your single-page layout. Valjean never overwrites the partial once it exists, so edit it freely.
+- **Feeds**: feed readers know each post by the GUID in WordPress's feed, usually `http://example.com/?p=123`. If Hugo's feed gives the post a different GUID, subscribers see every old post again as new. To keep the old GUIDs, copy Hugo's [built-in RSS template](https://github.com/gohugoio/hugo/blob/master/tpl/tplimpl/embedded/templates/rss.xml) to `layouts/rss.xml` and replace its `<guid>{{ .Permalink }}</guid>` line with:
+
+  ```go-html-template
+  {{ with .Params.wp_guid }}<guid isPermaLink="false">{{ . }}</guid>{{ else }}<guid>{{ .Permalink }}</guid>{{ end }}
+  ```
+
+- **Date archives** use `layout: year` and `layout: month`, with `year` and `month` in their front matter, so your theme needs `year.html` and `month.html` layouts that list the posts of that period.
+
+## Not built in
+
+These may come in Valjean Pro. If you need one, [join the Pro waitlist](https://valjean.app) and tick the features you want. Found a bug? Please [open an issue](https://github.com/newclarity/valjean/issues).
+
+- Regex redirect rules in `_redirects`, `.htaccess` and nginx form. Today they go to `redirects.json` only.
+- A ready-made 404 page script that applies `redirects.json`.
+- Reading from a live MySQL server instead of a dump.
+
+## Built with
+
+Valjean is built on these Go packages by Mike Schinkel, each usable on its own:
+
+- [go-cliutil](https://github.com/mikeschinkel/go-cliutil): the command line framework (commands, flags, help).
+- [go-cfgstore](https://github.com/mikeschinkel/go-cfgstore): layered JSON config in user and project directories.
+- [go-dt](https://github.com/mikeschinkel/go-dt): domain types for file paths, directories, URLs and more.
+- [go-doterr](https://github.com/mikeschinkel/go-doterr): drop-in errors with metadata.
+
+## Development
+
+```bash
+go test ./...
+```
+
+The golden test converts the hand-made site in `testdata/example` and compares the result with `testdata/golden`. After an intended change to the output, regenerate the golden files and review the diff:
+
+```bash
+go test ./valjeanpkg -run TestConvertGolden -update
+```
+
+## License
+
+Valjean is licensed under the [Functional Source License](https://fsl.software/), FSL-1.1-MIT. You may use, change and share it for any purpose, including paid work for your clients, except to offer it to others as a commercial product or service that competes with it. Each version becomes available under the MIT license two years after its release. See [LICENSE](LICENSE) for the exact terms.
+
+The `doterr.go` files are from [go-doterr](https://github.com/mikeschinkel/go-doterr) and stay under the MIT license in their headers.

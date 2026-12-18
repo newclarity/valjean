@@ -1,0 +1,25 @@
+# Every URL the WordPress site answered and what it leads to in the Hugo site.
+# Day archives, pagination and per-post comment feeds are not listed.
+site	kind	old_path	status	target
+example	home	/	page	
+example	date	/2019/	page	
+example	date	/2019/05/	page	
+example	post	/2019/oldpostundashed/	alias	/2019/old-post-undashed/
+example	date	/2020/	page	
+example	date	/2020/01/	page	
+example	post	/2020/hello-world/	page	
+example	attachment	/2020/hello-world/pic/	redirect	/wp-content/uploads/2020/01/pic.png
+example	date	/2021/	missing	
+example	date	/2021/04/	missing	
+example	post	/2021/dump-only/	draft	
+example	page	/about/	page	
+example	page	/about/team/	page	
+example	author	/author/jane-doe/	missing	
+example	term	/category/news/	redirect	/categories/news/
+example	feed	/category/news/feed/	redirect	/categories/news/index.xml
+example	term	/category/uncategorized/	redirect	/categories/
+example	feed	/category/uncategorized/feed/	redirect	/index.xml
+example	feed	/comments/feed/	redirect	/index.xml
+example	feed	/feed/	redirect	/index.xml
+example	term	/tag/go/	redirect	/tags/go/
+example	feed	/tag/go/feed/	redirect	/tags/go/index.xml

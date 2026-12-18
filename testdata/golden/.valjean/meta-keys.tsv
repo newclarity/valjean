@@ -1,0 +1,5 @@
+# Postmeta keys on converted posts. Copy one into front matter with meta: in the site file.
+site	key	posts	example
+example	_edit_lock	1	
+example	_thumbnail_id	1	10
+example	_wp_old_slug	1	hello

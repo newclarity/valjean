@@ -1,0 +1,128 @@
+package sitespec
+
+import (
+	"errors"
+	"os"
+	"path/filepath"
+	"reflect"
+	"testing"
+
+	"github.com/mikeschinkel/go-dt"
+)
+
+func writeSpec(t *testing.T, name, text string) dt.Filepath {
+	t.Helper()
+	fp := filepath.Join(t.TempDir(), name)
+	err := os.WriteFile(fp, []byte(text), 0o644)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return dt.Filepath(fp)
+}
+
+func TestLoadFixture(t *testing.T) {
+	spec, err := Load("../testdata/example/example.test.yaml")
+	if err != nil {
+		t.Fatalf("Load() error = %v", err)
+	}
+	if spec.Key != "example" {
+		t.Errorf("key = %q", spec.Key)
+	}
+	if !reflect.DeepEqual(spec.PostTypes, []string{"post", "page"}) {
+		t.Errorf("default post types = %v", spec.PostTypes)
+	}
+	cat := spec.Taxonomies["category"]
+	if !reflect.DeepEqual(cat.Terms["news"], Targets{"news", "tags:announcements"}) {
+		t.Errorf("news targets = %v", cat.Terms["news"])
+	}
+	if got, ok := cat.Terms["uncategorized"]; !ok || len(got) != 0 {
+		t.Errorf("uncategorized should map to nothing, got %v (present %v)", got, ok)
+	}
+	if spec.Item("/2021/dump-only") == nil {
+		t.Errorf("Item() did not find the item by a path without its trailing slash")
+	}
+	fp, err := spec.Path("db.sql")
+	if err != nil || filepath.Base(string(fp)) != "db.sql" || !filepath.IsAbs(string(fp)) {
+		t.Errorf("Path() = %q, %v; want an absolute path beside the site file", fp, err)
+	}
+}
+
+func TestTargetsForms(t *testing.T) {
+	fp := writeSpec(t, "s.yaml", `key: s
+domains: [s.test]
+sources: {wxr: x.xml}
+taxonomies:
+  post_tag:
+    terms:
+      one: two
+      many: [a, categories:b]
+      gone: null
+      empty: []
+`)
+	spec, err := Load(fp)
+	if err != nil {
+		t.Fatalf("Load() error = %v", err)
+	}
+	terms := spec.Taxonomies["post_tag"].Terms
+	want := map[string]Targets{"one": {"two"}, "many": {"a", "categories:b"}, "gone": {}, "empty": {}}
+	for slug, w := range want {
+		if len(terms[slug]) != len(w) || (len(w) > 0 && !reflect.DeepEqual(terms[slug], w)) {
+			t.Errorf("%s → %v, want %v", slug, terms[slug], w)
+		}
+	}
+}
+
+func TestLoadRejects(t *testing.T) {
+	tests := []struct {
+		name string
+		text string
+		want error
+	}{
+		{"unknown key", "key: s\ndomains: [s.test]\nsources: {wxr: x.xml}\ncolour: red\n", ErrParsingSiteFile},
+		{"bad key", "key: Bad Key\ndomains: [s.test]\nsources: {wxr: x.xml}\n", ErrInvalidKey},
+		{"no domains", "key: s\nsources: {wxr: x.xml}\n", ErrNoDomains},
+		{"no sources", "key: s\ndomains: [s.test]\n", ErrNoSources},
+		{"bad action", "key: s\ndomains: [s.test]\nsources: {wxr: x.xml}\nitems: [{path: /a/, action: delete}]\n", ErrInvalidAction},
+		{"redirect without to", "key: s\ndomains: [s.test]\nsources: {wxr: x.xml}\nitems: [{path: /a/, action: redirect}]\n", ErrRedirectNeedsTo},
+		{"empty item", "key: s\ndomains: [s.test]\nsources: {wxr: x.xml}\nitems: [{path: /a/}]\n", ErrEmptyItem},
+		{"bad rule", "key: s\ndomains: [s.test]\nsources: {wxr: x.xml}\nredirects: {rules: [{from: '(', to: /}]}\n", ErrInvalidRule},
+		{"bad target", "key: s\ndomains: [s.test]\nsources: {wxr: x.xml}\ntaxonomies: {category: {terms: {a: 'tags:'}}}\n", ErrInvalidTermTarget},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			_, err := Load(writeSpec(t, "s.yaml", tt.text))
+			if !errors.Is(err, tt.want) {
+				t.Errorf("error = %v, want %v", err, tt.want)
+			}
+		})
+	}
+}
+
+func TestLoadAllDuplicateKeys(t *testing.T) {
+	text := "key: same\ndomains: [s.test]\nsources: {wxr: x.xml}\n"
+	_, err := LoadAll([]dt.Filepath{writeSpec(t, "a.yaml", text), writeSpec(t, "b.yaml", text)})
+	if !errors.Is(err, ErrDuplicateKey) {
+		t.Errorf("error = %v, want ErrDuplicateKey", err)
+	}
+}
+
+func TestStarterParses(t *testing.T) {
+	text := Starter(StarterArgs{
+		Key:           "example-test",
+		Domains:       []string{"example.test"},
+		WXR:           "export.xml",
+		Dump:          "db.sql",
+		TablePrefix:   "wp_",
+		Terms:         map[string]map[string]int{"category": {"news": 2}, "post_tag": {"go": 1}},
+		TermNames:     map[string]map[string]string{"category": {"news": "News &amp; Notes"}},
+		Redash:        false,
+		UndashedCount: 1,
+	})
+	spec, err := Load(writeSpec(t, "example.test.yaml", text))
+	if err != nil {
+		t.Fatalf("the starter file does not load: %v\n%s", err, text)
+	}
+	if spec.Sources.TablePrefix != "wp_" || spec.Taxonomies["category"].Hugo != "categories" {
+		t.Errorf("starter values lost: %+v", spec)
+	}
+}

@@ -1,0 +1,3 @@
+# Paths slug repair changed; each old path is kept as an alias.
+site	old	new
+example	/2019/oldpostundashed/	/2019/old-post-undashed/

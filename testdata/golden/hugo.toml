@@ -1,0 +1,6 @@
+baseURL = "https://example.test/"
+title = "Example"
+
+# Added by valjean: WordPress permalinks for converted posts.
+[permalinks]
+  posts = "/:year/:contentbasename/"
