@@ -12,11 +12,41 @@ Valjean reads a WordPress **WXR export** (Tools → Export), a **mysqldump** of 
 
 ## Install
 
-Valjean needs Go 1.27 or later.
+Download the program for your computer; it's a single file with nothing else to install. Run the one command that matches yours:
+
+**Mac with Apple silicon (M1 or later)**
 
 ```bash
-go install github.com/newclarity/valjean/cmd/valjean@latest
+curl -fsSL https://github.com/newclarity/valjean/releases/latest/download/valjean_darwin_arm64.tar.gz | tar -xz valjean
 ```
+
+**Mac with an Intel chip**
+
+```bash
+curl -fsSL https://github.com/newclarity/valjean/releases/latest/download/valjean_darwin_amd64.tar.gz | tar -xz valjean
+```
+
+**Linux on x86-64**
+
+```bash
+curl -fsSL https://github.com/newclarity/valjean/releases/latest/download/valjean_linux_amd64.tar.gz | tar -xz valjean
+```
+
+**Linux on ARM64**
+
+```bash
+curl -fsSL https://github.com/newclarity/valjean/releases/latest/download/valjean_linux_arm64.tar.gz | tar -xz valjean
+```
+
+That leaves `valjean` in the current folder. Move it to a folder on your `PATH`:
+
+```bash
+sudo mkdir -p /usr/local/bin && sudo mv valjean /usr/local/bin/
+```
+
+**Windows:** download [valjean_windows_amd64.zip](https://github.com/newclarity/valjean/releases/latest/download/valjean_windows_amd64.zip), unzip it, and put `valjean.exe` in a folder on your `PATH`.
+
+On a Mac, use the command above instead of downloading in a browser: the program isn't signed with an Apple certificate, so macOS blocks browser downloads of it. Every release also has a `checksums.txt` with the SHA-256 of each file.
 
 ## Quick start
 
@@ -304,14 +334,16 @@ Valjean is built on these Go packages by Mike Schinkel, each usable on its own:
 
 ## Development
 
+Building Valjean needs Go 1.27 or later, and [just](https://just.systems/) for the shortcuts. `just build` writes `bin/valjean`, and this runs the checks:
+
 ```bash
-go test ./...
+just test
 ```
 
 The golden test converts the hand-made site in `testdata/example` and compares the result with `testdata/golden`. After an intended change to the output, regenerate the golden files and review the diff:
 
 ```bash
-go test ./valjeanpkg -run TestConvertGolden -update
+just update-golden
 ```
 
 ## License
