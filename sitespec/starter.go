@@ -68,6 +68,8 @@ func Starter(args StarterArgs) string {
 	b.WriteString("# redirects:\n#   exact: {/old-page/: /new-page/}\n")
 	b.WriteString("#   rules: [{from: '^/blog/(.*)$', to: '/$1'}]\n")
 	b.WriteString("#   files: [{path: old-urls.tsv, old: old, new: new}]\n")
+	b.WriteString("#   # For `valjean redirects build`; see the README.\n")
+	b.WriteString("#   old_urls: [{path: logged-paths.txt}]\n")
 	return b.String()
 }
 

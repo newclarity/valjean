@@ -365,6 +365,10 @@ func (plan *Plan) writeReports(result *WriteResult) (err error) {
 	if err != nil {
 		goto end
 	}
+	err = plan.writeOutput(result, plan.Settings.OldURLs, plan.oldURLsReport())
+	if err != nil {
+		goto end
+	}
 	err = plan.writeOutput(result, plan.Settings.ReportsDir+"/unknown-shortcodes.tsv", plan.shortcodeReport())
 	if err != nil {
 		goto end

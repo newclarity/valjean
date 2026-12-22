@@ -4,6 +4,7 @@ package wpsrc
 
 import (
 	"sort"
+	"strconv"
 )
 
 // Post types and statuses valjean cares about.
@@ -29,6 +30,7 @@ const (
 	TagBaseOption           = "tag_base"
 	UploadPathOption        = "upload_path"
 	UploadURLPathOption     = "upload_url_path"
+	PostsPerPageOption      = "posts_per_page"
 	defaultUploadsURLPath   = "/wp-content/uploads/"
 	defaultCategoryBasePath = "category"
 	defaultTagBasePath      = "tag"
@@ -158,6 +160,21 @@ func (s *Site) UploadsURLPath() (urlPath string) {
 	urlPath = pathOfURL(urlPath)
 end:
 	return ensureSlashes(urlPath)
+}
+
+// defaultPostsPerPage is WordPress's own default.
+const defaultPostsPerPage = 10
+
+// PostsPerPage is how many posts each archive page listed. A WXR export does
+// not record it, so without a dump it is WordPress's default.
+func (s *Site) PostsPerPage() (n int) {
+	var err error
+
+	n, err = strconv.Atoi(s.Options[PostsPerPageOption])
+	if err != nil || n < 1 {
+		n = defaultPostsPerPage
+	}
+	return n
 }
 
 // CategoryBase is the first URL segment of category archives.

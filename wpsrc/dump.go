@@ -54,7 +54,7 @@ var defaultColumns = map[string][]string{
 // usedOptions lists the wp_options rows valjean reads.
 var usedOptions = []string{
 	SiteURLOption, HomeOption, PermalinkOption, CategoryBaseOption,
-	TagBaseOption, UploadPathOption, UploadURLPathOption,
+	TagBaseOption, UploadPathOption, UploadURLPathOption, PostsPerPageOption,
 }
 
 // LoadDumpArgs configures LoadDump.

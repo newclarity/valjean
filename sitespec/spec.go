@@ -160,6 +160,17 @@ type Redirects struct {
 	Rules []Rule `yaml:"rules,omitempty"`
 	// Files are tab-separated files of old → new paths.
 	Files []RedirectFile `yaml:"files,omitempty"`
+
+	// The rest shape the redirect list `valjean redirects build` writes.
+
+	// OldURLs are files of more old URLs, such as paths from access logs.
+	OldURLs []URLFile `yaml:"old_urls,omitempty"`
+	// Skip lists regular expressions, ignoring case, for old paths that
+	// something ahead of the list answers, such as a firewall rule.
+	Skip []string `yaml:"skip,omitempty"`
+	// TermPages maps a Hugo taxonomy to the path of its terms' permanent
+	// pages, for a site that has them: tags → /archive/tags/.
+	TermPages map[string]string `yaml:"term_pages,omitempty"`
 }
 
 // Rule is one regular-expression redirect.
@@ -174,6 +185,14 @@ type RedirectFile struct {
 	// Old and New name the columns; defaults "old" and "new".
 	Old string `yaml:"old,omitempty"`
 	New string `yaml:"new,omitempty"`
+}
+
+// URLFile is a file of old URLs or paths: one per line, or a TSV file whose
+// header row names its columns.
+type URLFile struct {
+	Path string `yaml:"path"`
+	// Column names the TSV column; empty means one URL per line, no header.
+	Column string `yaml:"column,omitempty"`
 }
 
 // HugoTaxonomy returns the Hugo taxonomy a WordPress taxonomy maps to, or ""

@@ -130,6 +130,7 @@ func (s *Spec) Validate() (err error) {
 			errs = append(errs, NewErr(ErrInvalidRedirectFile))
 		}
 	}
+	errs = append(errs, validateListSettings(&s.Redirects)...)
 	err = CombineErrs(errs)
 	return err
 }
@@ -183,6 +184,33 @@ func validateRule(r Rule) (errs []error) {
 		errs = append(errs, NewErr(ErrInvalidRule, "from", r.From, err))
 	}
 end:
+	return errs
+}
+
+// validateListSettings checks what `valjean redirects build` reads.
+func validateListSettings(rd *Redirects) (errs []error) {
+	var err error
+
+	for _, f := range rd.OldURLs {
+		if f.Path == "" {
+			errs = append(errs, NewErr(ErrInvalidURLFile))
+		}
+	}
+	for _, pattern := range rd.Skip {
+		if pattern == "" {
+			errs = append(errs, NewErr(ErrInvalidSkip, "reason", "an empty pattern would skip every path"))
+			continue
+		}
+		_, err = regexp.Compile(pattern)
+		if err != nil {
+			errs = append(errs, NewErr(ErrInvalidSkip, "skip", pattern, err))
+		}
+	}
+	for tax, path := range rd.TermPages {
+		if !taxonomyRE.MatchString(tax) || !strings.HasPrefix(path, "/") {
+			errs = append(errs, NewErr(ErrInvalidTermPages, "taxonomy", tax, "path", path))
+		}
+	}
 	return errs
 }
 

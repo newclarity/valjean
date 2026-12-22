@@ -94,6 +94,9 @@ WXR exports are often incomplete. On real sites they can miss posts, attachments
 | `valjean init <export.xml\|dump.sql>...` | Writes a site file for each WordPress site in the sources. Files for the same site are grouped by their home URL. `--dir` picks where the files go, and `--table-prefix` picks the install in a shared dump. |
 | `valjean check <site.yaml>...` | Plans and reports, writing nothing, including the [URL coverage](#url-coverage) summary and every old URL nothing answers. `-v 2` also lists each renamed slug, missing media file and covered URL. |
 | `valjean convert <site.yaml>...` | Writes the Hugo site. `--throttle 2s` sets the pause between media downloads. `--dry-run` behaves like `check`. |
+| `valjean redirects build [<site.yaml>...]` | Writes a list of exact redirects for every old URL, resolved against the site Hugo built. See [Redirect list](#redirect-list). |
+| `valjean redirects check [<site.yaml>...]` | Fails when that list is out of date, and prints nothing when it isn't. |
+| `valjean redirects replay --urls <file.tsv> [<site.yaml>...]` | Fails when any old URL in a file doesn't land where the file says. |
 | `valjean help [command]` | Shows help. |
 
 Global flags: `--site/-s <dir>` is the Hugo site to write into (default: the current directory), `--force/-f`, `--dry-run`, `--verbosity/-v <0-3>` and `--quiet/-q`.
@@ -168,6 +171,14 @@ redirects:                   # redirects from outside WordPress
     - {from: '/blog(/.*)', to: '/$1'}   # at the start, ignoring case
   files:                     # TSV files with a header row
     - {path: old-urls.tsv, old: old_url, new: new_path}
+  # The rest is only for `valjean redirects build`:
+  old_urls:                  # files of more old URLs, such as access log paths
+    - {path: logged-paths.txt}                # one per line
+    - {path: older-blog.tsv, column: url}     # or a TSV column
+  skip:                      # old paths something else answers first, such as
+    - '^/wp-'                # a firewall rule; regular expressions, ignoring case
+  term_pages:                # a Hugo taxonomy whose terms have a second,
+    tags: /archive/tags/     # permanent page, for old URLs to go to
 ```
 
 `meta:` copies plain postmeta values into front matter; a whole number stays a number and a key with several values becomes a list. Values a plugin stored as serialized PHP (`a:2:{...}`) are left out and reported, since there's no safe way to guess what they mean. `convert` lists every meta key your converted posts have, with a count and an example, in `.valjean/meta-keys.tsv`.
@@ -192,7 +203,10 @@ Tool settings, as opposed to site choices, live in `.valjean/config.json` in the
     "cloudflare_redirects": "static/_redirects",
     "apache_redirects": "static/.htaccess",
     "nginx_redirects": ".valjean/nginx-redirects.conf",
-    "nginx_maps": ".valjean/nginx-maps.conf"
+    "nginx_maps": ".valjean/nginx-maps.conf",
+    "old_urls": ".valjean/old-urls.tsv",
+    "redirect_list": ".valjean/redirect-list.tsv",
+    "public": "public"
   },
   "outputs": {
     "comments": true,
@@ -258,6 +272,7 @@ Structures using `%post_id%`, `%category%`, `%author%` or a time of day have no 
 | Every term's display name | `data/terms.json` (when `outputs.terms_json`) |
 | Redirects | `static/redirects.json` always, plus the formats you choose |
 | Media | `static/<original path>` |
+| Every old URL | `.valjean/old-urls.tsv`, which `redirects build` reads |
 | Reports | `.valjean/url-coverage.tsv`, `.valjean/missing-media.tsv`, `.valjean/renamed-slugs.tsv`, `.valjean/unknown-shortcodes.tsv`, `.valjean/meta-keys.tsv` |
 
 Front matter holds `title`, `date` (with the post's original UTC offset), `lastmod` (when the post was edited after it was published), `author` (see [Site file](#site-file)), `url` (the WordPress permalink, unless the [permalinks](#permalinks) rule gives the same URL), `description` and `summary` (the excerpt), `images` (the featured image), fields from `meta:`, one list per taxonomy, `aliases`, `draft`, and `wp_site`, `wp_id`, `wp_guid` (the ID WordPress's feed gave the post), `wp_type` and `wp_comments` (the approved comment count). Fields from an item's `front_matter` are added after these, and config's `front_matter` settings apply last.
@@ -276,7 +291,7 @@ old URLs 22: page 8, alias 1, redirect 4, draft 1, missing 8
   example missing feed /feed/
 ```
 
-The list covers the home page and its feeds, published posts and pages, attachment pages, and the category, tag, author, year and month archives that listed at least one published post, plus each term's feed. Each URL is a `page` (a Hugo page is at that URL), an `alias`, a `redirect`, a `rule` (a regex redirect, which only a 404 page script applies), a `draft` (its page was converted as a draft, so the published site lacks it) or `missing`. `convert` writes the full table to `.valjean/url-coverage.tsv`. A WXR export has no author URL slugs, so without a dump Valjean derives them from the login names, which matches WordPress unless a slug was changed by hand. Day archives, pagination and per-post comment feeds are not listed.
+The list covers the home page and its feeds, published posts and pages, attachment pages, and the category, tag, author, year and month archives that listed at least one published post, plus each term's feed. Each URL is a `page` (a Hugo page is at that URL), an `alias`, a `redirect`, a `rule` (a regex redirect, which only a 404 page script applies), a `draft` (its page was converted as a draft, so the published site lacks it) or `missing`. `convert` writes the full table to `.valjean/url-coverage.tsv`. A WXR export has no author URL slugs, so without a dump Valjean derives them from the login names, which matches WordPress unless a slug was changed by hand. Day archives, pagination and per-post comment feeds are not listed here, but they are in `.valjean/old-urls.tsv`.
 
 ### Redirects
 
@@ -293,6 +308,42 @@ Aliases cover each page's own old URLs, and Hugo writes those redirect pages its
 - **nginx:** `map` blocks in `nginx-maps.conf`, which goes inside the `http` block, and the lines that use them in `nginx-redirects.conf`, inside the `server` block. If nginx warns that it could not build an optimal `map_hash`, the redirects still work; setting `map_hash_max_size` higher in the `http` block silences it.
 
 Cloudflare Pages and GitHub Pages can't match query strings, so there the shortlinks need a script that reads the `ids` in `redirects.json`. Post IDs repeat across sites, so with several site files only the first one's shortlinks get server rules; every site's IDs are in `redirects.json`. Shortlinks to pages converted as drafts are left out.
+
+### Redirect list
+
+Some hosts, GitHub Pages among them, can't answer an old URL with a real HTTP 301. Hugo's aliases and a 404 page script work for visitors, but a search engine may treat the old URLs as dead. A service in front of the site, such as Cloudflare's Bulk Redirects, can send real 301s if you give it a list of exact paths. `valjean redirects build` writes that list. Valjean doesn't send it anywhere.
+
+Build the site, then the list. Build it as you publish it, without `--buildDrafts`, so no redirect points at a draft:
+
+```bash
+hugo
+```
+
+```bash
+valjean redirects build example.com.yaml
+```
+
+The list is `.valjean/redirect-list.tsv`: an old path, a tab and its final target on each line, sorted, so you can commit it and review changes as a diff. `--public` names another build folder, `--list` another list file, and `--dry-run` only counts. The site files are optional, and supply the settings under `redirects:`; their sources aren't read.
+
+The old paths come from `.valjean/old-urls.tsv`, `static/redirects.json`, Hugo's alias pages and your `old_urls` files. Each is followed to the page it ends on:
+
+1. An exact redirect. `redirects.json` wins over the site file, since you may have edited it since converting.
+2. The page at the same path in another letter case, or a dated post whose slug differs only in dashes, underscores and dots.
+3. For WordPress's other views of a page (`/feed/`, `/amp/`, `/page/2/`, `/comment-page-2/`, an attachment page), the page itself.
+4. Your rules: those in `redirects.json`, then the site file's.
+5. The one post with that slug in another year, or whose slug starts that way, as WordPress guesses. A date archive goes to its month or year.
+
+A path gets no entry when it leads to no page, when the built site still serves it, when a `skip` pattern matches it, or when it holds percent-encoding, spaces or quotes, which a server may rewrite before matching. `-v 2` lists the paths that lead nowhere. Paths are listed in their original letter case, with and without the trailing slash. Shortlinks such as `/?p=123` aren't in the list, because it matches paths only.
+
+`valjean redirects check` fails when the list isn't what `build` would write now. Run it in CI after `hugo`.
+
+`valjean redirects replay` follows old URLs through the list and the built site, and fails if any ends anywhere but where it should. Give it a TSV file with a header row; `--old` and `--new` name the columns (default `old` and `new`):
+
+```bash
+valjean redirects replay --urls logged-urls.tsv example.com.yaml
+```
+
+An old URL may be a path or a full URL. For shortlinks, `replay` looks up the ID in `redirects.json`; with several sites, use full URLs so it can tell whose ID it is.
 
 ### Hugo settings the output needs
 

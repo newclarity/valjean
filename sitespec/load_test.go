@@ -86,6 +86,10 @@ func TestLoadRejects(t *testing.T) {
 		{"redirect without to", "key: s\ndomains: [s.test]\nsources: {wxr: x.xml}\nitems: [{path: /a/, action: redirect}]\n", ErrRedirectNeedsTo},
 		{"empty item", "key: s\ndomains: [s.test]\nsources: {wxr: x.xml}\nitems: [{path: /a/}]\n", ErrEmptyItem},
 		{"bad rule", "key: s\ndomains: [s.test]\nsources: {wxr: x.xml}\nredirects: {rules: [{from: '(', to: /}]}\n", ErrInvalidRule},
+		{"old_urls without a path", "key: s\ndomains: [s.test]\nsources: {wxr: x.xml}\nredirects: {old_urls: [{column: old}]}\n", ErrInvalidURLFile},
+		{"bad skip", "key: s\ndomains: [s.test]\nsources: {wxr: x.xml}\nredirects: {skip: ['(']}\n", ErrInvalidSkip},
+		{"empty skip", "key: s\ndomains: [s.test]\nsources: {wxr: x.xml}\nredirects: {skip: ['']}\n", ErrInvalidSkip},
+		{"bad term_pages", "key: s\ndomains: [s.test]\nsources: {wxr: x.xml}\nredirects: {term_pages: {tags: archive}}\n", ErrInvalidTermPages},
 		{"bad target", "key: s\ndomains: [s.test]\nsources: {wxr: x.xml}\ntaxonomies: {category: {terms: {a: 'tags:'}}}\n", ErrInvalidTermTarget},
 	}
 	for _, tt := range tests {

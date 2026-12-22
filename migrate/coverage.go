@@ -139,7 +139,9 @@ func (p *planner) oldURLs(sp *SitePlan, add func(kind, path string)) {
 		switch {
 		case post.Type == wpsrc.AttachmentType:
 			// Only the WXR records an attachment page's URL.
-			add(AttachmentURL, link)
+			if !hasHiddenParent(site, post) {
+				add(AttachmentURL, link)
+			}
 			continue
 		case post.Status != wpsrc.PublishStatus || internalTypes[post.Type]:
 			continue

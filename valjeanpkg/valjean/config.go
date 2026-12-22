@@ -62,6 +62,11 @@ type PathsConfig struct {
 	ApacheRedirects     string `json:"apache_redirects"`
 	NginxRedirects      string `json:"nginx_redirects"`
 	NginxMaps           string `json:"nginx_maps"`
+	OldURLs             string `json:"old_urls"`
+	// RedirectList is the list `valjean redirects build` writes, and Public
+	// the site Hugo built, which the list is resolved against.
+	RedirectList string `json:"redirect_list"`
+	Public       string `json:"public"`
 }
 
 // OutputsConfig turns optional outputs on and off.
@@ -122,6 +127,9 @@ func (c *Config) ApplyDefaults(cfgstore.DefaultsArgs) error {
 		ApacheRedirects:     s.ApacheRedirects,
 		NginxRedirects:      s.NginxRedirects,
 		NginxMaps:           s.NginxMaps,
+		OldURLs:             s.OldURLs,
+		RedirectList:        ".valjean/redirect-list.tsv",
+		Public:              "public",
 	}
 	c.Outputs = OutputsConfig{
 		Comments:       s.Comments,
@@ -218,7 +226,8 @@ func (c *Config) pathFields() []*string {
 		&c.Paths.Posts, &c.Paths.Pages, &c.Paths.Content, &c.Paths.Static,
 		&c.Paths.Data, &c.Paths.Reports, &c.Paths.RedirectsJSON,
 		&c.Paths.NetlifyRedirects, &c.Paths.CloudflareRedirects, &c.Paths.ApacheRedirects,
-		&c.Paths.NginxRedirects, &c.Paths.NginxMaps,
+		&c.Paths.NginxRedirects, &c.Paths.NginxMaps, &c.Paths.OldURLs,
+		&c.Paths.RedirectList, &c.Paths.Public,
 	}
 }
 
@@ -255,6 +264,7 @@ func (c *Config) Settings() (s migrate.Settings, err error) {
 		ApacheRedirects:     c.Paths.ApacheRedirects,
 		NginxRedirects:      c.Paths.NginxRedirects,
 		NginxMaps:           c.Paths.NginxMaps,
+		OldURLs:             c.Paths.OldURLs,
 		RedirectFormats:     c.Redirects.Formats,
 		Comments:            c.Outputs.Comments,
 		TermPages:           c.Outputs.TermPages,

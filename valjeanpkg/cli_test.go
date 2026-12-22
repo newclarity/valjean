@@ -15,6 +15,7 @@ import (
 	"github.com/mikeschinkel/go-cliutil/cliutiltest"
 	"github.com/mikeschinkel/go-dt"
 	"github.com/newclarity/valjean/migrate"
+	"github.com/newclarity/valjean/oldurls"
 	_ "github.com/newclarity/valjean/valjeanpkg"
 	"github.com/newclarity/valjean/valjeanpkg/valjean"
 )
@@ -308,5 +309,110 @@ func TestCheckReportsURLCoverage(t *testing.T) {
 	}
 	if strings.Contains(res.Stdout, "example page post /2020/hello-world/") {
 		t.Errorf("check listed a covered URL without -v 2")
+	}
+}
+
+// buildSite converts the example into a new Hugo site and writes a stand-in
+// for what Hugo would build from it, so the test needs no Hugo.
+func buildSite(t *testing.T) (site string) {
+	t.Helper()
+	site = t.TempDir()
+	res := run(t, "convert", "--site", site, siteFile)
+	if res.Err != nil {
+		t.Fatalf("convert failed: %v", res.Err)
+	}
+	for _, dir := range []string{
+		"", "2020/hello-world", "2019/old-post-undashed", "about", "about/team", "tags", "tags/go",
+		"categories", "categories/news", "2020", "2020/01", "2019", "2019/05",
+	} {
+		addPage(t, site, dir, "<html><head></head><body>page</body></html>")
+	}
+	addPage(t, site, "2019/oldpostundashed",
+		`<html><head><meta http-equiv="refresh" content="0; url=https://example.test/2019/old-post-undashed/"></head></html>`)
+	writeFile(t, filepath.Join(site, "public", "index.xml"), "<rss/>")
+	return site
+}
+
+func addPage(t *testing.T, site, dir, text string) {
+	t.Helper()
+	path := filepath.Join(site, "public", dir)
+	err := os.MkdirAll(path, 0o755)
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, filepath.Join(path, "index.html"), text)
+}
+
+func TestRedirects(t *testing.T) {
+	site := buildSite(t)
+	list := filepath.Join(site, ".valjean", "redirect-list.tsv")
+
+	res := run(t, "redirects", "check", "--site", site, siteFile)
+	if !errors.Is(res.Err, valjean.ErrReadingList) || res.ExitCode == 0 {
+		t.Errorf("check without a list: err = %v, exit %d; want ErrReadingList", res.Err, res.ExitCode)
+	}
+	res = run(t, "redirects", "build", "--dry-run", "--site", site, siteFile)
+	if res.Err != nil {
+		t.Fatalf("build --dry-run failed: %v", res.Err)
+	}
+	_, err := os.Stat(list)
+	if !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("build --dry-run wrote the list: %v", err)
+	}
+	res = run(t, "redirects", "build", "--site", site, siteFile)
+	if res.Err != nil {
+		t.Fatalf("build failed: %v", res.Err)
+	}
+	text := readFile(t, list)
+	for _, want := range []string{
+		"/2019/oldpostundashed\t/2019/old-post-undashed/\n", // alias page
+		"/2020/01/02/\t/2020/01/\n",                         // day archive
+		"/2020/hello-world/feed/\t/2020/hello-world/\n",     // comment feed
+		"/blog/Hello.aspx\t/2020/hello-world/\n",            // original case, from the site file's TSV
+		"/category/news/\t/categories/news/\n",              // term
+		"/legacy/team.html\t/about/team/\n",                 // no slash after a file name
+		"/old-about/\t/about/\n",                            // the site file's exact redirect
+	} {
+		if !strings.Contains(text, "\n"+want) {
+			t.Errorf("list lacks %q:\n%s", want, text)
+		}
+	}
+	for _, not := range []string{"dump-only", "draft-post", "team.html/", "\n/about/\t"} {
+		if strings.Contains(text, not) {
+			t.Errorf("list has %q:\n%s", not, text)
+		}
+	}
+
+	res = run(t, "redirects", "check", "--site", site, siteFile)
+	if res.Err != nil || res.Stdout != "" {
+		t.Errorf("check of a fresh list: err = %v, stdout %q; want silence", res.Err, res.Stdout)
+	}
+	writeFile(t, list, strings.Replace(text, "/old-about/\t/about/\n", "", 1))
+	res = run(t, "redirects", "check", "--site", site, siteFile)
+	if !errors.Is(res.Err, oldurls.ErrStaleList) || res.ExitCode == 0 || !strings.Contains(res.Stdout, "missing /old-about/ -> /about/") {
+		t.Errorf("check of a stale list: err = %v, exit %d, stdout:\n%s", res.Err, res.ExitCode, res.Stdout)
+	}
+	writeFile(t, list, text)
+
+	urls := filepath.Join(t.TempDir(), "logged.tsv")
+	good := "hits\told_url\tnew_path\n" +
+		"9\thttp://example.test/?p=1\t/2020/hello-world/\n" +
+		"3\t/blog/Hello.aspx?utm=x\t/2020/hello-world/\n"
+	replay := []string{"redirects", "replay", "--site", site, "--urls", urls, "--old", "old_url", "--new", "new_path", siteFile}
+	writeFile(t, urls, good)
+	res = run(t, replay...)
+	if res.Err != nil || res.Stdout != "" {
+		t.Errorf("replay: err = %v, stdout %q; want silence", res.Err, res.Stdout)
+	}
+	// Post 6 was converted as a draft, so its shortlink must lead nowhere.
+	writeFile(t, urls, good+"1\t/?p=6\t/2021/dump-only/\n")
+	res = run(t, replay...)
+	if !errors.Is(res.Err, oldurls.ErrReplayMisses) || res.ExitCode == 0 || !strings.Contains(res.Stdout, "/?p=6 lands nowhere, want /2021/dump-only/") {
+		t.Errorf("replay with a miss: err = %v, exit %d, stdout:\n%s", res.Err, res.ExitCode, res.Stdout)
+	}
+	writeFile(t, urls, "a\tb\n/x/\t/y/\n")
+	res = run(t, replay...)
+	if !errors.Is(res.Err, valjean.ErrNoSuchColumn) {
+		t.Errorf("replay without the columns: err = %v, want ErrNoSuchColumn", res.Err)
 	}
 }

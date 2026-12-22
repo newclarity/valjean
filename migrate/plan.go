@@ -37,6 +37,10 @@ type Plan struct {
 	Permalinks *HugoPermalinks
 	// Coverage is every old URL and what it leads to, by site and path.
 	Coverage []OldURL
+	// OldURLs is every old URL there was, by site and path: what Coverage
+	// lists plus day archives, pagination, comment feeds and the old side of
+	// each redirect.
+	OldURLs []OldURL
 	// Shortlinks are the first site's /?p=ID links, for server formats.
 	Shortlinks []Shortlink
 	// Shortcodes are the unconverted shortcodes, by page.
@@ -223,7 +227,9 @@ func BuildPlan(args PlanArgs) (plan *Plan, err error) {
 	p.redirectFeeds()
 	p.finish()
 	p.planShortlinks()
+	p.dropDraftIDs()
 	p.coverage()
+	p.listOldURLs()
 end:
 	return plan, err
 }
@@ -398,6 +404,9 @@ func (p *planner) addOldSlugs(e *planned) {
 func (p *planner) planAttachment(sp *SitePlan, post *wpsrc.Post) {
 	var file, page string
 
+	if hasHiddenParent(sp.Source.Site, post) {
+		return
+	}
 	file = p.attachmentFile(sp, post)
 	if file == "" {
 		return
@@ -411,6 +420,14 @@ func (p *planner) planAttachment(sp *SitePlan, post *wpsrc.Post) {
 	p.linkMap[pathKey(page)] = file
 	// The attachment page now redirects to the file, so the file must exist.
 	p.addMedia(file, sp)
+}
+
+// hasHiddenParent reports whether an attachment belongs to a post that is
+// not published. WordPress showed its page to nobody, so nothing may link to
+// the file from here.
+func hasHiddenParent(site *wpsrc.Site, post *wpsrc.Post) bool {
+	parent := site.Posts[post.Parent]
+	return parent != nil && parent.Type != wpsrc.AttachmentType && parent.Status != wpsrc.PublishStatus
 }
 
 // attachmentFile is the URL path of an attachment's file.

@@ -21,4 +21,7 @@ var (
 	ErrEmptyItem           = errors.New("item changes nothing")
 	ErrInvalidRule         = errors.New("invalid redirect rule")
 	ErrInvalidRedirectFile = errors.New("redirect file needs a path")
+	ErrInvalidURLFile      = errors.New("old_urls file needs a path")
+	ErrInvalidSkip         = errors.New("invalid skip pattern")
+	ErrInvalidTermPages    = errors.New("term_pages must map a Hugo taxonomy to a path that starts with /")
 )

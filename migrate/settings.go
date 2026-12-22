@@ -35,6 +35,8 @@ type Settings struct {
 	// NginxMaps holds the shortlink maps, for the http block.
 	NginxMaps       string
 	RedirectFormats []string
+	// OldURLs lists every URL the WordPress sites answered.
+	OldURLs string
 
 	// Comments writes approved comments to comments.json in each bundle.
 	Comments bool
@@ -96,6 +98,7 @@ func DefaultSettings() Settings {
 		ApacheRedirects:     "static/.htaccess",
 		NginxRedirects:      ".valjean/nginx-redirects.conf",
 		NginxMaps:           ".valjean/nginx-maps.conf",
+		OldURLs:             ".valjean/old-urls.tsv",
 		Comments:            true,
 		TermPages:           true,
 		HugoPermalinks:      true,

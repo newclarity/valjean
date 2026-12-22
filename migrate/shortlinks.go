@@ -66,6 +66,18 @@ func (p *planner) planShortlinks() {
 	})
 }
 
+// dropDraftIDs takes shortlinks to pages converted as drafts out of
+// redirects.json, which is published.
+func (p *planner) dropDraftIDs() {
+	for _, ids := range p.plan.Redirects.IDs {
+		for id, to := range ids {
+			if p.isDraft(to) {
+				delete(ids, id)
+			}
+		}
+	}
+}
+
 // isDraft reports whether a path is a page converted as a draft, which the
 // published site lacks.
 func (p *planner) isDraft(path string) bool {
