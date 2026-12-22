@@ -5,6 +5,7 @@ import (
 	"errors"
 	"flag"
 	"io/fs"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
@@ -16,6 +17,8 @@ import (
 	"github.com/mikeschinkel/go-dt"
 	"github.com/newclarity/valjean/migrate"
 	"github.com/newclarity/valjean/oldurls"
+	"github.com/newclarity/valjean/services"
+	"github.com/newclarity/valjean/services/cloudflare/cloudflaretest"
 	_ "github.com/newclarity/valjean/valjeanpkg"
 	"github.com/newclarity/valjean/valjeanpkg/valjean"
 )
@@ -414,5 +417,53 @@ func TestRedirects(t *testing.T) {
 	res = run(t, replay...)
 	if !errors.Is(res.Err, valjean.ErrNoSuchColumn) {
 		t.Errorf("replay without the columns: err = %v, want ErrNoSuchColumn", res.Err)
+	}
+}
+
+func TestServices(t *testing.T) {
+	cf := cloudflaretest.New(t, "example.test")
+	cf.Site = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, "https://example.test/new"+r.URL.Path, http.StatusMovedPermanently)
+	})
+	real := http.DefaultTransport
+	http.DefaultTransport = cf
+	t.Cleanup(func() { http.DefaultTransport = real })
+	t.Setenv("CLOUDFLARE_API_TOKEN", cloudflaretest.Token)
+	t.Setenv("CLOUDFLARE_ACCOUNT_ID", "")
+
+	dir := t.TempDir()
+	config := filepath.Join(dir, "services.json")
+	list := filepath.Join(dir, "list.tsv")
+	writeFile(t, list, "source\ttarget\n/a/\t/new/a/\n/b/\t/new/b/\n")
+	writeFile(t, config, `{
+		"domain": "example.test",
+		"bulk_redirects": {"list": "old_urls", "file": "list.tsv", "live_checks": ["^/b"]},
+		"wildcard_redirects": [{"ref": "c", "description": "Old c", "path": "/c/*", "target": "/new/c/x", "live_check": "/c/x"}]
+	}`)
+
+	res := run(t, "services", "plan", config)
+	if res.Err != nil || !strings.Contains(res.Stdout, "add redirect list old_urls (Old URLs of example.test): 2 new") {
+		t.Errorf("plan: err = %v, stdout:\n%s", res.Err, res.Stdout)
+	}
+	res = run(t, "services", "apply", "--dry-run", config)
+	if res.Err != nil || !strings.Contains(res.Stdout, "nothing changed") || len(cf.Writes()) != 0 {
+		t.Errorf("apply --dry-run: err = %v, writes %q, stdout:\n%s", res.Err, cf.Writes(), res.Stdout)
+	}
+	res = run(t, "services", "check", config)
+	if !errors.Is(res.Err, services.ErrDiffers) || res.ExitCode == 0 {
+		t.Errorf("check before apply: err = %v, exit %d", res.Err, res.ExitCode)
+	}
+	res = run(t, "services", "apply", config)
+	if res.Err != nil || strings.Count(res.Stdout, "done: ") != 3 {
+		t.Errorf("apply: err = %v, stdout:\n%s", res.Err, res.Stdout)
+	}
+	res = run(t, "services", "check", config)
+	if res.Err != nil || res.Stdout != "" {
+		t.Errorf("check after apply: err = %v, stdout %q; want silence", res.Err, res.Stdout)
+	}
+	writeFile(t, list, "source\ttarget\n/a/\t/new/a/\n/b/\t/other/\n")
+	res = run(t, "services", "check", config)
+	if !errors.Is(res.Err, services.ErrDiffers) || !strings.Contains(res.Stdout, "~ example.test/b/ -> https://example.test/other/ (live: https://example.test/new/b/)") {
+		t.Errorf("check of a changed list: err = %v, stdout:\n%s", res.Err, res.Stdout)
 	}
 }

@@ -97,6 +97,9 @@ WXR exports are often incomplete. On real sites they can miss posts, attachments
 | `valjean redirects build [<site.yaml>...]` | Writes a list of exact redirects for every old URL, resolved against the site Hugo built. See [Redirect list](#redirect-list). |
 | `valjean redirects check [<site.yaml>...]` | Fails when that list is out of date, and prints nothing when it isn't. |
 | `valjean redirects replay --urls <file.tsv> [<site.yaml>...]` | Fails when any old URL in a file doesn't land where the file says. |
+| `valjean services plan <services.json>` | Shows what would change at Cloudflare for the site's redirects. Changes nothing. See [Cloudflare redirects](#cloudflare-redirects). |
+| `valjean services apply <services.json>` | Makes those changes, then tries the config's live checks. |
+| `valjean services check <services.json>` | Fails when what is live differs from the config, and prints nothing when it doesn't. |
 | `valjean help [command]` | Shows help. |
 
 Global flags: `--site/-s <dir>` is the Hugo site to write into (default: the current directory), `--force/-f`, `--dry-run`, `--verbosity/-v <0-3>` and `--quiet/-q`.
@@ -311,7 +314,7 @@ Cloudflare Pages and GitHub Pages can't match query strings, so there the shortl
 
 ### Redirect list
 
-Some hosts, GitHub Pages among them, can't answer an old URL with a real HTTP 301. Hugo's aliases and a 404 page script work for visitors, but a search engine may treat the old URLs as dead. A service in front of the site, such as Cloudflare's Bulk Redirects, can send real 301s if you give it a list of exact paths. `valjean redirects build` writes that list. Valjean doesn't send it anywhere.
+Some hosts, GitHub Pages among them, can't answer an old URL with a real HTTP 301. Hugo's aliases and a 404 page script work for visitors, but a search engine may treat the old URLs as dead. A service in front of the site, such as Cloudflare's Bulk Redirects, can send real 301s if you give it a list of exact paths. `valjean redirects build` writes that list. `valjean services` then [sets it up at Cloudflare](#cloudflare-redirects), or you can upload it yourself.
 
 Build the site, then the list. Build it as you publish it, without `--buildDrafts`, so no redirect points at a draft:
 
@@ -344,6 +347,71 @@ valjean redirects replay --urls logged-urls.tsv example.com.yaml
 ```
 
 An old URL may be a path or a full URL. For shortlinks, `replay` looks up the ID in `redirects.json`; with several sites, use full URLs so it can tell whose ID it is.
+
+### Cloudflare redirects
+
+`valjean services` sends the redirect list to Cloudflare, so that a site on GitHub Pages can answer its old URLs with real 301s. It compares a config file with what is live and changes only what differs. It works for any static site, whether or not it came from WordPress. The domain has to be in a Cloudflare account already, with its web records proxied (the orange cloud), or no redirect fires.
+
+Describe the site in a JSON file, here `services.json`:
+
+```json
+{
+  "domain": "example.com",
+  "settings_dir": "example-website",
+  "bulk_redirects": {
+    "list": "example_com_old_urls",
+    "file": ".valjean/redirect-list.tsv",
+    "live_checks": ["^/[0-9]{4}/"]
+  },
+  "wildcard_redirects": [
+    {
+      "ref": "old-feeds",
+      "description": "Old WordPress feeds",
+      "path": ["*/feed", "*/feed/*"],
+      "except": ["/feed", "/feed/", "/feed/index.html"],
+      "target": "/feed/",
+      "same_host": true,
+      "live_check": "/comments/feed/"
+    }
+  ]
+}
+```
+
+| Key | What it does |
+|---|---|
+| `domain` | The site's main domain, without `www`. |
+| `settings_dir` | A folder in `~/.config` that holds your API token. Not needed when the token is in the environment. |
+| `bulk_redirects` | Exact redirects: a Bulk Redirect list and the rule that turns it on. `file` is what `redirects build` wrote, relative to the config. `list` names the list at Cloudflare. `ref` identifies the rule (default: the list's name). |
+| `wildcard_redirects` | Single Redirects. `ref` identifies each one. `path` is one pattern or several, where `*` is any characters. `except` holds exact paths to leave alone. `same_host` keeps the host name the visitor used, instead of `domain`. |
+| `live_checks`, `live_check` | What `apply` requests from the live site at the end: the first old path in the list that matches each regular expression, and one path for each wildcard redirect. It keeps trying for a minute, since changes take a while to spread. |
+| `remove_redirects` | Refs of wildcard redirects to take down. |
+| `cloudflare` | `{"plan": "pro"}` when you aren't on the free plan, which has [lower limits](https://developers.cloudflare.com/rules/url-forwarding/#availability). `plan` fails when a change would pass one. |
+
+`host`, `dns` and `analytics` each take a `provider`. The only ones so far are `github-pages`, `cloudflare` and `cloudflare`, which are also the defaults. Redirects belong to the `dns` provider, and nothing is set up for the other two yet.
+
+Create an API token in the Cloudflare dashboard with these permissions:
+
+- Account > Account Filter Lists > Edit
+- Account > Bulk URL Redirects > Edit
+- Zone > Single Redirect > Edit
+- Zone > Zone > Read
+
+Give it to Valjean as `CLOUDFLARE_API_TOKEN`, or save it as `CLOUDFLARE_API_TOKEN=...` in `~/.config/<settings_dir>/cloudflare.env` with mode 600. The token never goes in the config file.
+
+Then look at the plan, and apply it:
+
+```bash
+valjean services plan services.json
+```
+
+```bash
+valjean services apply services.json
+```
+
+- **Only what the config names is touched.** Other lists and rules in the account and zone stay as they are. The named list is replaced whole, so an entry added to it by hand goes away.
+- **Dropping a wildcard redirect from the config leaves it live.** Put its ref in `remove_redirects` to take it down.
+- **A rule you made by hand has a ref Cloudflare chose.** If the config describes the same rule under another ref, `plan` fails and gives the live ref to use, instead of adding a duplicate.
+- **Order isn't compared.** Cloudflare runs Single Redirects before Bulk Redirects, and the first match wins. New rules go after the ones already there.
 
 ### Hugo settings the output needs
 
