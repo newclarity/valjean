@@ -463,6 +463,10 @@ valjean plugin add ./gallery
 
 `plugin add` checks the signature, shows what the extension converts, which commands it adds and what it says it needs, and asks before it installs anything. To update an extension, add the new version the same way.
 
+Valjean refuses an update signed with a different key than the version you have. If the author's site says they have a new key, run `plugin remove` for their extensions and `plugin untrust` for the old key, then trust the new key and add the extensions again.
+
+Authors make their own keys, and nobody at Valjean approves them. A signature proves that a program came from the holder of that key and wasn't changed since. It doesn't mean anyone has reviewed it, or that it's safe.
+
 An extension runs with your permissions, like any program you install, so trust only authors you would take a program from. Valjean gives it none of your environment variables except the ones it asked for and you approved, and refuses to run a program that has changed since you installed it. Only you can install an extension: a site's own files can't.
 
 ### Choose per site
