@@ -305,7 +305,6 @@ end:
 // with the Hugo site's .valjean/config.json over it.
 func LoadConfig(args cliutil.ConfigArgs) (cfg cliutil.Config, err error) {
 	var dir dt.DirPath
-	var dp *cfgstore.DirsProvider
 	var c *Config
 	var flag cliutil.Flag
 	var site string
@@ -320,21 +319,28 @@ func LoadConfig(args cliutil.ConfigArgs) (cfg cliutil.Config, err error) {
 		err = NewErr(ErrInvalidSiteDir, "site", site, err)
 		goto end
 	}
-	dp = cfgstore.DefaultDirsProvider()
-	dp.ProjectDirFunc = func() (dt.DirPath, error) {
-		return dir, nil
-	}
-	c, err = cfgstore.LoadDefaultConfig[Config, *Config](cfgstore.LoadConfigArgs{
-		ConfigSlug:   ConfigSlug,
-		ConfigFile:   ConfigFile,
-		DirsProvider: dp,
-	})
+	c, err = LoadSiteConfig(dir)
 	if err != nil {
 		goto end
 	}
 	cfg = c
 end:
 	return cfg, err
+}
+
+// LoadSiteConfig is LoadConfig for a program that already knows the site.
+func LoadSiteConfig(dir dt.DirPath) (*Config, error) {
+	var dp *cfgstore.DirsProvider
+
+	dp = cfgstore.DefaultDirsProvider()
+	dp.ProjectDirFunc = func() (dt.DirPath, error) {
+		return dir, nil
+	}
+	return cfgstore.LoadDefaultConfig[Config, *Config](cfgstore.LoadConfigArgs{
+		ConfigSlug:   ConfigSlug,
+		ConfigFile:   ConfigFile,
+		DirsProvider: dp,
+	})
 }
 
 // reSize is a byte count with an optional unit: 512KB, 256MB, 8GB, 1048576.
