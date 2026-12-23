@@ -3,6 +3,7 @@ package valjean
 import (
 	"github.com/mikeschinkel/go-cliutil"
 	"github.com/mikeschinkel/go-dt"
+	"github.com/newclarity/valjean/exthost"
 )
 
 // SiteFlagName names the global flag that chooses the Hugo site.
@@ -15,6 +16,8 @@ type Options struct {
 	*cliutil.GlobalOptions
 	// Site is the Hugo site's root; default the current directory.
 	Site string
+	// Extensions are the run's extensions; nil means none.
+	Extensions *exthost.Host
 }
 
 // NewOptions builds a fresh Options value for each run.

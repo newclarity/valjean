@@ -39,6 +39,7 @@ func (c *CheckCmd) Handle(args cliutil.HandleArgs) (err error) {
 
 	plan, err = valjean.LoadPlan(valjean.PlanArgs{
 		SiteFiles: c.siteFiles,
+		Context:   args.Context,
 		Options:   args.OptionsAs[*valjean.Options](),
 		Config:    cliutil.ConfigAs[*valjean.Config](args.Config),
 	})

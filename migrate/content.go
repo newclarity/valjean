@@ -24,6 +24,10 @@ type converter struct {
 	imgs    []string // held aligned images (inline tokens)
 	anchors []string // XXAN token index → raw HTML anchor
 	notes   []string // ids of old footnotes that get a link back
+	// ext is the extensions' shortcode converters, nil without any.
+	ext *extender
+	// unconverted is the post once extensions have taken their shortcodes out.
+	unconverted string
 }
 
 var (
@@ -66,6 +70,9 @@ func (c *converter) convertContent(src string) (out string) {
 	var gutenberg bool
 
 	h = strings.ReplaceAll(src, "\r\n", "\n")
+	// Extensions first, so they get a shortcode's content as it was.
+	h = c.extendShortcodes(h, 0)
+	c.unconverted = h
 	gutenberg = strings.Contains(h, "<!-- wp:")
 	h = syntaxHighlighterBlocks(h)
 	h = reWPBlock.ReplaceAllString(h, "")
@@ -103,6 +110,7 @@ func (c *converter) convertContent(src string) (out string) {
 	}
 	out = c.restoreAnchors(out)
 	out = reManyNL.ReplaceAllString(out, "\n\n")
+	out = c.restoreOutput(out)
 	return strings.TrimSpace(out)
 }
 
@@ -129,7 +137,7 @@ func (c *converter) codeShortcode(m string) string {
 	if pm != nil {
 		inner = pm[2]
 	}
-	return c.hold(fence(codeText(inner, true), lang, 0))
+	return c.extendOwn(shortcode{name: sm[1], attrs: sm[2], content: sm[3], source: m}, c.hold(fence(codeText(inner, true), lang, 0)))
 }
 
 // preBlock converts <pre> to a fenced code block, keeping its language and
@@ -169,7 +177,8 @@ func (c *converter) preBlock(m string) string {
 // footnote definitions, returned for appending at the end.
 func (c *converter) footnotes(h string) (out string, fnDefs []string) {
 	out = reFootnotes.ReplaceAllStringFunc(h, func(m string) string {
-		var body, id, text, mdText string
+		var body, id, text, mdText, out string
+		var defs []string
 		var idx [][]int
 		var end int
 
@@ -184,9 +193,11 @@ func (c *converter) footnotes(h string) (out string, fnDefs []string) {
 			text = c.fnRefs(strings.TrimSpace(body[ix[1]:end]))
 			mdText = c.toMarkdown(c.rewriteLinks(autop(text)))
 			mdText = strings.ReplaceAll(strings.TrimSpace(mdText), "\n\n", "\n\n    ")
-			fnDefs = append(fnDefs, "[^"+id+"]: "+mdText)
+			defs = append(defs, "[^"+id+"]: "+mdText)
 		}
-		return ""
+		out, defs = c.extendFootnotes(m, body, defs)
+		fnDefs = append(fnDefs, defs...)
+		return out
 	})
 	return out, fnDefs
 }
@@ -221,7 +232,7 @@ func (c *converter) caption(m string) (out string) {
 	fig = `<figure class="wp-caption align` + align + `">` + img + "<figcaption>" + strings.TrimSpace(im[2]) + "</figcaption></figure>"
 	out = c.hold(collapse(c.rewriteLinks(fig)))
 end:
-	return out
+	return c.extendOwn(shortcode{name: "caption", attrs: cm[1], content: cm[2], source: m}, out)
 }
 
 // restoreBlocks puts held blocks back, keeping list/blockquote indentation.

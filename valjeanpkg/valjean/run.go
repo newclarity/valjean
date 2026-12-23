@@ -3,6 +3,8 @@ package valjean
 import (
 	"context"
 	"fmt"
+	"maps"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -10,6 +12,7 @@ import (
 
 	"github.com/mikeschinkel/go-cliutil"
 	"github.com/mikeschinkel/go-dt"
+	"github.com/newclarity/valjean/exthost"
 	"github.com/newclarity/valjean/migrate"
 	"github.com/newclarity/valjean/sitespec"
 )
@@ -21,6 +24,8 @@ type PlanArgs struct {
 	Config    *Config
 	// Throttle, when not empty, replaces media.throttle from config.
 	Throttle string
+	// Context ends the extensions' work; nil means context.Background().
+	Context context.Context
 }
 
 // LoadPlan reads every site file, loads each WordPress site and plans the
@@ -30,6 +35,8 @@ func LoadPlan(args PlanArgs) (plan *migrate.Plan, err error) {
 	var siteDir dt.DirPath
 	var fps []dt.Filepath
 	var specs []*sitespec.Spec
+	var planArgs migrate.PlanArgs
+	var pipeline *exthost.Pipeline
 
 	settings, err = args.Config.Settings()
 	if err != nil {
@@ -55,9 +62,26 @@ func LoadPlan(args PlanArgs) (plan *migrate.Plan, err error) {
 	if err != nil {
 		goto end
 	}
-	plan, err = migrate.BuildPlan(migrate.PlanArgs{SiteDir: siteDir, Specs: specs, Settings: settings})
+	planArgs = migrate.PlanArgs{SiteDir: siteDir, Specs: specs, Settings: settings, Context: args.Context}
+	if args.Options.Extensions != nil {
+		pipeline = args.Options.Extensions.Pipeline(args.Config.Extensions.Settings())
+		defer pipeline.Close()
+		err = pipeline.Err()
+		if err != nil {
+			goto end
+		}
+		planArgs.Shortcodes = pipeline
+	}
+	plan, err = migrate.BuildPlan(planArgs)
 	if err != nil {
 		goto end
+	}
+	if pipeline != nil {
+		plan.UnknownExtensions = args.Options.Extensions.Unknown(args.Config.Extensions.Settings())
+		err = pipeline.Err()
+		if err != nil {
+			goto end
+		}
 	}
 	err = plan.ResolveMedia()
 end:
@@ -101,6 +125,7 @@ func ReportPlan(w cliutil.Writer, plan *migrate.Plan) (err error) {
 	reportMedia(w, plan)
 	reportPermalinks(w, plan.Permalinks)
 	reportCoverage(w, plan)
+	reportExtensions(w, plan)
 	reportShortcodes(w, plan)
 	if len(plan.Renames) > 0 {
 		w.Printf("renamed slugs %d\n", len(plan.Renames))
@@ -374,5 +399,21 @@ func reportShortcodes(w cliutil.Writer, plan *migrate.Plan) {
 	w.Printf("unconverted shortcodes (pages): %s\n", strings.Join(parts, ", "))
 	for _, sc := range plan.Shortcodes {
 		w.V2().Printf("  [%s] x%d %s %s\n", sc.Name, sc.Uses, sc.Site, sc.Path)
+	}
+}
+
+// reportExtensions counts the shortcodes each extension changed, and names the
+// extensions the config lists that aren't installed.
+func reportExtensions(w cliutil.Writer, plan *migrate.Plan) {
+	var parts []string
+
+	for _, name := range slices.Sorted(maps.Keys(plan.Extended)) {
+		parts = append(parts, fmt.Sprintf("%s %d", name, plan.Extended[name]))
+	}
+	if len(parts) > 0 {
+		w.Printf("shortcodes changed by extensions: %s\n", strings.Join(parts, ", "))
+	}
+	for _, name := range plan.UnknownExtensions {
+		w.Printf("warning: the config names the extension %s, which is not installed\n", name)
 	}
 }

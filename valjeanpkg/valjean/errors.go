@@ -25,3 +25,7 @@ var (
 	ErrWritingList      = errors.New("writing the redirect list")
 	ErrUnknownHost      = errors.New("no site file lists this host, so its post IDs are unknown")
 )
+
+var (
+	ErrAuthorName = errors.New("an author needs a name; pass --name")
+)

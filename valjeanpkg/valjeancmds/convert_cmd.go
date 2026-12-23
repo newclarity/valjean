@@ -46,6 +46,7 @@ func (c *ConvertCmd) Handle(args cliutil.HandleArgs) error {
 	return valjean.Convert(valjean.ConvertArgs{
 		PlanArgs: valjean.PlanArgs{
 			SiteFiles: c.siteFiles,
+			Context:   args.Context,
 			Options:   args.OptionsAs[*valjean.Options](),
 			Config:    cliutil.ConfigAs[*valjean.Config](args.Config),
 			Throttle:  c.throttle,

@@ -1,6 +1,7 @@
 package migrate
 
 import (
+	"context"
 	"fmt"
 	"html"
 	"net/http"
@@ -10,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/mikeschinkel/go-dt"
+	vjext "github.com/newclarity/valjean-ext"
 	"github.com/newclarity/valjean/sitespec"
 	"github.com/newclarity/valjean/wpsrc"
 )
@@ -20,6 +22,10 @@ type PlanArgs struct {
 	SiteDir  dt.DirPath
 	Specs    []*sitespec.Spec
 	Settings Settings
+	// Shortcodes runs extensions' converters; nil means there are none.
+	Shortcodes ShortcodePipeline
+	// Context is passed to extensions; nil means context.Background().
+	Context context.Context
 }
 
 // Plan is everything a conversion would write.
@@ -45,6 +51,10 @@ type Plan struct {
 	Shortlinks []Shortlink
 	// Shortcodes are the unconverted shortcodes, by page.
 	Shortcodes []Shortcode
+	// Extended counts the shortcodes each extension converted or changed.
+	Extended map[string]int
+	// UnknownExtensions are the ones the config names that aren't installed.
+	UnknownExtensions []string
 	// MetaKeys are the postmeta keys on converted posts, most used first.
 	MetaKeys []*metaKey
 	Problems []Problem
@@ -151,6 +161,8 @@ type planner struct {
 	explicit map[string]map[string]string
 	mediaRE  *mediaMatcher
 	rules    []linkRule
+	pipeline ShortcodePipeline
+	ctx      context.Context
 }
 
 // linkRule is a redirect rule compiled the way the 404 script applies it:
@@ -171,6 +183,7 @@ func BuildPlan(args PlanArgs) (plan *Plan, err error) {
 		Terms:     map[string]map[string]string{},
 		Redirects: newRedirects(),
 		Months:    map[string]bool{},
+		Extended:  map[string]int{},
 	}
 	p = &planner{
 		plan:     plan,
@@ -181,6 +194,11 @@ func BuildPlan(args PlanArgs) (plan *Plan, err error) {
 		mojibake: map[string][]mojibakePost{},
 		authors:  map[*SitePlan]int{},
 		explicit: explicitNames(args.Specs),
+		pipeline: args.Shortcodes,
+		ctx:      args.Context,
+	}
+	if p.ctx == nil {
+		p.ctx = context.Background()
 	}
 	for _, spec := range args.Specs {
 		var sp *SitePlan
@@ -549,6 +567,9 @@ func (p *planner) convertEntry(e *planned) {
 			p.problem(key, e.wpPath, "%s", msg)
 		},
 	}
+	if p.pipeline != nil {
+		c.ext = &extender{ctx: p.ctx, pipeline: p.pipeline, post: vjext.Post{ID: post.ID, Type: post.Type}, used: p.plan.Extended}
+	}
 	mapper = &termMapper{spec: e.site.Spec, site: e.site.Source.Site, names: p.plan.Terms, explicit: p.explicit}
 	page = &Page{
 		Site:   key,
@@ -602,7 +623,7 @@ func (p *planner) convertEntry(e *planned) {
 		fm.Set("wp_type", post.Type)
 	}
 	page.Body = c.convertContent(post.Content)
-	p.findShortcodes(e, post.Content)
+	p.findShortcodes(e, c.unconverted)
 	p.scanMedia(page.Body, e.site)
 	if p.plan.Settings.Comments {
 		page.Comments = comments(post, rewrite)

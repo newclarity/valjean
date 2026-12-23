@@ -10,6 +10,7 @@ import (
 	"github.com/mikeschinkel/go-cfgstore"
 	"github.com/mikeschinkel/go-cliutil"
 	"github.com/mikeschinkel/go-dt"
+	"github.com/newclarity/valjean/exthost"
 	"github.com/newclarity/valjean/migrate"
 )
 
@@ -25,6 +26,21 @@ type Config struct {
 	Media       MediaConfig       `json:"media"`
 	FrontMatter FrontMatterConfig `json:"front_matter"`
 	Dump        DumpConfig        `json:"dump"`
+	Extensions  ExtensionsConfig  `json:"extensions"`
+}
+
+// ExtensionsConfig chooses among the extensions the user has installed. A site
+// can't install one: a site's own config may come from someone else.
+type ExtensionsConfig struct {
+	// Enabled turns an extension off with false. One not listed is on.
+	Enabled map[string]bool `json:"enabled"`
+	// Order lists the extensions that convert shortcodes first, in order.
+	Order []string `json:"order"`
+}
+
+// Settings returns the choices as exthost.Settings.
+func (c ExtensionsConfig) Settings() exthost.Settings {
+	return exthost.Settings{Enabled: c.Enabled, Order: c.Order}
 }
 
 // DumpConfig controls how database dumps are read.
@@ -147,6 +163,7 @@ func (c *Config) ApplyDefaults(cfgstore.DefaultsArgs) error {
 		FeaturedImage: s.FeaturedImage,
 	}
 	c.Dump = DumpConfig{ReadBuffer: "256MB"}
+	c.Extensions = ExtensionsConfig{Enabled: map[string]bool{}, Order: []string{}}
 	c.FrontMatter = FrontMatterConfig{
 		Preset: s.FrontMatterPreset,
 		Rename: map[string]string{},

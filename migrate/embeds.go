@@ -12,6 +12,7 @@ var (
 	reEmbedFigure = regexp.MustCompile(`(?is)<figure\b[^>]*\bwp-block-embed\b[^>]*>\s*<div\b[^>]*>\s*(https?://[^\s<]+)\s*</div>\s*(?:<figcaption\b[^>]*>.*?</figcaption>\s*)?</figure>`)
 	// reEmbedShortcode is the classic editor's [embed]URL[/embed].
 	reEmbedShortcode = regexp.MustCompile(`(?is)\[embed\b[^\]]*\]\s*(https?://[^\s\[]+)\s*\[/embed\]`)
+	reEmbedAttrs     = regexp.MustCompile(`(?i)^\[embed\b([^\]]*)\]`)
 	// reBareURLLine is a URL alone on its line, perhaps in its own paragraph,
 	// which WordPress turns into an embed.
 	reBareURLLine = regexp.MustCompile(`(?im)^[ \t]*(?:<p>)?[ \t]*(https?://[^\s<>"]+)[ \t]*(?:</p>)?[ \t]*$`)
@@ -49,10 +50,13 @@ func (c *converter) convertEmbeds(h string) string {
 	h = reEmbedShortcode.ReplaceAllStringFunc(h, func(m string) string {
 		u := reEmbedShortcode.FindStringSubmatch(m)[1]
 		out, ok := embedFor(u)
-		if !ok {
-			return u
+		if ok {
+			out = c.hold(out)
 		}
-		return c.hold(out)
+		if !ok {
+			out = u
+		}
+		return c.extendOwn(shortcode{name: "embed", attrs: reEmbedAttrs.FindStringSubmatch(m)[1], content: u, source: m}, out)
 	})
 	return reBareURLLine.ReplaceAllStringFunc(h, func(m string) string {
 		return replace(m, reBareURLLine.FindStringSubmatch(m)[1])
