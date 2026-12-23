@@ -10,7 +10,7 @@ require (
 	github.com/mikeschinkel/go-cliutil v0.7.0
 	github.com/mikeschinkel/go-dt v0.7.2
 	github.com/mikeschinkel/go-dt/appinfo v0.4.0
-	github.com/newclarity/valjean-ext v0.0.0
+	github.com/newclarity/valjean-ext v0.0.0-20261223093400-55e01dcd51fe
 	google.golang.org/grpc v1.86.0
 	gopkg.in/yaml.v3 v3.0.1
 )
@@ -35,5 +35,3 @@ require (
 
 // Superseded. Use v0.1.2 or later.
 retract [v0.1.0, v0.1.1]
-
-replace github.com/newclarity/valjean-ext => ../valjean-ext
