@@ -279,6 +279,8 @@
       "stability": "experimental",
       "since": "v0.2.0 (2026-12-23)",
       "members": {
+        " %s=%v": "inherit",
+        "%s: %w": "inherit",
         "copying the extension's program": "inherit",
         "error from different doterr package": "inherit",
         "error in wrong position": "inherit",
@@ -317,12 +319,45 @@
     },
     {
       "kind": "text",
+      "name": "exthost/internal/testext",
+      "stability": "internal",
+      "since": "v0.2.0 (2026-12-23)",
+      "members": {
+        "\n%s has %s\n": "inherit",
+        "%s\n": "inherit",
+        "%s to %q\n": "inherit",
+        "Name? ": "inherit",
+        "Number? ": "inherit",
+        "can't convert this one": "inherit",
+        "it didn't work": "inherit",
+        "no such command": "inherit",
+        "said": "inherit",
+        "sleeping": "inherit",
+        "trying": "inherit",
+        "woken": "inherit"
+      }
+    },
+    {
+      "kind": "text",
       "name": "migrate",
       "stability": "experimental",
       "since": "v0.2.0 (2026-12-23)",
       "members": {
+        "  \"/:%d\" %s;\n": "inherit",
+        " %s=%v": "inherit",
+        "%%%02X": "inherit",
         "%d posts have text that looks double-encoded, such as %s. This usually means UTF-8 text stored in latin1 tables; exporting again with mysqldump --default-character-set=latin1 usually gives clean UTF-8": "inherit",
+        "%s\t%d\t%s\n": "inherit",
+        "%s\t%s\t%s\t%d\n": "inherit",
+        "%s\t%s\t%s\t%s\t%s\n": "inherit",
+        "%s\t%s\t%s\n": "inherit",
+        "%s\t%s\n": "inherit",
         "%s %q is the front page; skipped (add an item with url: to convert it)": "inherit",
+        "%s %s 301\n": "inherit",
+        "/ %s=%d %s 301!\n": "inherit",
+        "RewriteCond %%{QUERY_STRING} (^|&)%s=%d(&|$)\n": "inherit",
+        "RewriteRule %s %s [R=301,NE,L]\n": "inherit",
+        "RewriteRule ^(index\\.php)?$ %s [R=301,NE,L]\n": "inherit",
         "[%s]: %v": "inherit",
         "adding permalinks to the Hugo config": "inherit",
         "code block class \"%s\" names no language valjean knows; fence left without one unless guessed": "inherit",
@@ -331,8 +366,11 @@
         "error from different doterr package": "inherit",
         "error in wrong position": "inherit",
         "featured image %d not found": "inherit",
+        "if ($valjean_%s) { return 301 $valjean_%s; }\n": "inherit",
         "invalid argument type": "inherit",
         "invalid redirect rule": "inherit",
+        "location = %s { return 301 %s; }\n": "inherit",
+        "map \"$uri:$arg_%s\" $valjean_%s {\n  default \"\";\n": "inherit",
         "markdown conversion failed, kept HTML: %v": "inherit",
         "meta %s holds a serialized PHP value; left out of front matter": "inherit",
         "missing required sentinel error": "inherit",
@@ -357,6 +395,8 @@
       "stability": "experimental",
       "since": "v0.2.0 (2026-12-23)",
       "members": {
+        " %s=%v": "inherit",
+        "%s\t%s\n": "inherit",
         "error from different doterr package": "inherit",
         "error in wrong position": "inherit",
         "invalid argument type": "inherit",
@@ -379,6 +419,7 @@
       "stability": "experimental",
       "since": "v0.2.0 (2026-12-23)",
       "members": {
+        " %s=%v": "inherit",
         "a redirect doesn't work on the live site": "inherit",
         "applying a change": "inherit",
         "error from different doterr package": "inherit",
@@ -405,6 +446,7 @@
       "stability": "experimental",
       "since": "v0.2.0 (2026-12-23)",
       "members": {
+        " %s=%v": "inherit",
         "Apply needs what Live reads first": "inherit",
         "Cloudflare could not update the redirect list": "inherit",
         "Cloudflare is refusing requests for now; try again later": "inherit",
@@ -434,6 +476,13 @@
       "stability": "experimental",
       "since": "v0.2.0 (2026-12-23)",
       "members": {
+        "      %s: %s  # %d, %s\n": "inherit",
+        "  %s:\n    hugo: %s\n": "inherit",
+        "  - %s\n": "inherit",
+        " %s=%v": "inherit",
+        "# %d post(s) have slugs that are their title with the dashes squeezed out.\n": "inherit",
+        "%s# %s: %s\n": "inherit",
+        "%s%s: %s\n": "inherit",
         "domains must list at least one host name": "inherit",
         "error from different doterr package": "inherit",
         "error in wrong position": "inherit",
@@ -447,6 +496,7 @@
         "item changes nothing": "inherit",
         "item needs a path": "inherit",
         "key must be lowercase letters, digits and dashes": "inherit",
+        "key: %s\n": "inherit",
         "missing required sentinel error": "inherit",
         "odd number of key-value arguments": "inherit",
         "old_urls file needs a path": "inherit",
@@ -454,6 +504,7 @@
         "reading site file": "inherit",
         "redirect action needs to": "inherit",
         "redirect file needs a path": "inherit",
+        "slugs:\n  redash: %t\n\n": "inherit",
         "sources must name a wxr file, a dump file, or both": "inherit",
         "term_pages must map a Hugo taxonomy to a path that starts with /": "inherit",
         "trailing key without value": "inherit",
@@ -498,6 +549,7 @@
         "  replaces %s\n": "inherit",
         "  signed by %s, an author you trust\n": "inherit",
         "  uses the site's files: %s\n": "inherit",
+        " %s=%v": "inherit",
         "%s\n": "inherit",
         "%s %s (%s%s): %s\n": "inherit",
         "%s %s: %s\n": "inherit",
@@ -505,6 +557,7 @@
         "%s [y/N] ": "inherit",
         "%s: %d posts, %d pages (%s)\n": "inherit",
         "%s: %s\n": "inherit",
+        "%w: %w": "inherit",
         "Edit the file(s) above, then run: %s check %s\n": "inherit",
         "It will run as a program with your permissions. Valjean shows what the author says it needs, but can't hold it to that.\n": "inherit",
         "added a permalinks rule to %s\n": "inherit",
@@ -569,6 +622,7 @@
       "stability": "experimental",
       "since": "v0.2.0 (2026-12-23)",
       "members": {
+        " %s=%v": "inherit",
         "decoding WXR export": "inherit",
         "error from different doterr package": "inherit",
         "error in wrong position": "inherit",
@@ -583,6 +637,317 @@
         "several WordPress table prefixes found in dump; set table_prefix": "inherit",
         "table not found in dump": "inherit",
         "trailing key without value": "inherit"
+      }
+    },
+    {
+      "kind": "command",
+      "name": "valjean",
+      "description": "schemas/commands.json",
+      "stability": "experimental",
+      "since": "v0.2.0 (2026-12-23)",
+      "members": {
+        "--dry-run": "inherit",
+        "--force": "inherit",
+        "--help": "inherit",
+        "--quiet": "inherit",
+        "--site": "inherit",
+        "--verbosity": "inherit",
+        "exit 0": "inherit",
+        "exit 1": "inherit",
+        "exit 2": "inherit",
+        "exit 3": "inherit",
+        "exit 4": "inherit"
+      }
+    },
+    {
+      "kind": "command",
+      "name": "valjean check",
+      "stability": "experimental",
+      "since": "v0.2.0 (2026-12-23)",
+      "members": {
+        "exit 0": "inherit",
+        "exit 1": "inherit",
+        "exit 2": "inherit",
+        "exit 3": "inherit",
+        "exit 4": "inherit",
+        "site-files": "inherit"
+      }
+    },
+    {
+      "kind": "command",
+      "name": "valjean convert",
+      "stability": "experimental",
+      "since": "v0.2.0 (2026-12-23)",
+      "members": {
+        "--throttle": "inherit",
+        "exit 0": "inherit",
+        "exit 1": "inherit",
+        "exit 2": "inherit",
+        "exit 3": "inherit",
+        "exit 4": "inherit",
+        "site-files": "inherit"
+      }
+    },
+    {
+      "kind": "command",
+      "name": "valjean help",
+      "stability": "experimental",
+      "since": "v0.2.0 (2026-12-23)",
+      "members": {
+        "command": "inherit",
+        "exit 0": "inherit",
+        "exit 1": "inherit",
+        "exit 2": "inherit",
+        "exit 3": "inherit",
+        "exit 4": "inherit"
+      }
+    },
+    {
+      "kind": "command",
+      "name": "valjean init",
+      "stability": "experimental",
+      "since": "v0.2.0 (2026-12-23)",
+      "members": {
+        "--dir": "inherit",
+        "--table-prefix": "inherit",
+        "exit 0": "inherit",
+        "exit 1": "inherit",
+        "exit 2": "inherit",
+        "exit 3": "inherit",
+        "exit 4": "inherit",
+        "sources": "inherit"
+      }
+    },
+    {
+      "kind": "command",
+      "name": "valjean plugin",
+      "stability": "experimental",
+      "since": "v0.2.0 (2026-12-23)",
+      "members": {
+        "exit 0": "inherit",
+        "exit 1": "inherit",
+        "exit 2": "inherit",
+        "exit 3": "inherit",
+        "exit 4": "inherit"
+      }
+    },
+    {
+      "kind": "command",
+      "name": "valjean plugin add",
+      "stability": "experimental",
+      "since": "v0.2.0 (2026-12-23)",
+      "members": {
+        "--yes": "inherit",
+        "exit 0": "inherit",
+        "exit 1": "inherit",
+        "exit 2": "inherit",
+        "exit 3": "inherit",
+        "exit 4": "inherit",
+        "program": "inherit"
+      }
+    },
+    {
+      "kind": "command",
+      "name": "valjean plugin keygen",
+      "stability": "experimental",
+      "since": "v0.2.0 (2026-12-23)",
+      "members": {
+        "exit 0": "inherit",
+        "exit 1": "inherit",
+        "exit 2": "inherit",
+        "exit 3": "inherit",
+        "exit 4": "inherit",
+        "file": "inherit"
+      }
+    },
+    {
+      "kind": "command",
+      "name": "valjean plugin list",
+      "stability": "experimental",
+      "since": "v0.2.0 (2026-12-23)",
+      "members": {
+        "exit 0": "inherit",
+        "exit 1": "inherit",
+        "exit 2": "inherit",
+        "exit 3": "inherit",
+        "exit 4": "inherit"
+      }
+    },
+    {
+      "kind": "command",
+      "name": "valjean plugin remove",
+      "stability": "experimental",
+      "since": "v0.2.0 (2026-12-23)",
+      "members": {
+        "exit 0": "inherit",
+        "exit 1": "inherit",
+        "exit 2": "inherit",
+        "exit 3": "inherit",
+        "exit 4": "inherit",
+        "name": "inherit"
+      }
+    },
+    {
+      "kind": "command",
+      "name": "valjean plugin sign",
+      "stability": "experimental",
+      "since": "v0.2.0 (2026-12-23)",
+      "members": {
+        "--key": "inherit",
+        "exit 0": "inherit",
+        "exit 1": "inherit",
+        "exit 2": "inherit",
+        "exit 3": "inherit",
+        "exit 4": "inherit",
+        "program": "inherit"
+      }
+    },
+    {
+      "kind": "command",
+      "name": "valjean plugin trust",
+      "stability": "experimental",
+      "since": "v0.2.0 (2026-12-23)",
+      "members": {
+        "--name": "inherit",
+        "exit 0": "inherit",
+        "exit 1": "inherit",
+        "exit 2": "inherit",
+        "exit 3": "inherit",
+        "exit 4": "inherit",
+        "key": "inherit"
+      }
+    },
+    {
+      "kind": "command",
+      "name": "valjean plugin untrust",
+      "stability": "experimental",
+      "since": "v0.2.0 (2026-12-23)",
+      "members": {
+        "exit 0": "inherit",
+        "exit 1": "inherit",
+        "exit 2": "inherit",
+        "exit 3": "inherit",
+        "exit 4": "inherit",
+        "key": "inherit"
+      }
+    },
+    {
+      "kind": "command",
+      "name": "valjean redirects",
+      "stability": "experimental",
+      "since": "v0.2.0 (2026-12-23)",
+      "members": {
+        "exit 0": "inherit",
+        "exit 1": "inherit",
+        "exit 2": "inherit",
+        "exit 3": "inherit",
+        "exit 4": "inherit"
+      }
+    },
+    {
+      "kind": "command",
+      "name": "valjean redirects build",
+      "stability": "experimental",
+      "since": "v0.2.0 (2026-12-23)",
+      "members": {
+        "--list": "inherit",
+        "--public": "inherit",
+        "exit 0": "inherit",
+        "exit 1": "inherit",
+        "exit 2": "inherit",
+        "exit 3": "inherit",
+        "exit 4": "inherit",
+        "site-files": "inherit"
+      }
+    },
+    {
+      "kind": "command",
+      "name": "valjean redirects check",
+      "stability": "experimental",
+      "since": "v0.2.0 (2026-12-23)",
+      "members": {
+        "--list": "inherit",
+        "--public": "inherit",
+        "exit 0": "inherit",
+        "exit 1": "inherit",
+        "exit 2": "inherit",
+        "exit 3": "inherit",
+        "exit 4": "inherit",
+        "site-files": "inherit"
+      }
+    },
+    {
+      "kind": "command",
+      "name": "valjean redirects replay",
+      "stability": "experimental",
+      "since": "v0.2.0 (2026-12-23)",
+      "members": {
+        "--list": "inherit",
+        "--new": "inherit",
+        "--old": "inherit",
+        "--public": "inherit",
+        "--urls": "inherit",
+        "exit 0": "inherit",
+        "exit 1": "inherit",
+        "exit 2": "inherit",
+        "exit 3": "inherit",
+        "exit 4": "inherit",
+        "site-files": "inherit"
+      }
+    },
+    {
+      "kind": "command",
+      "name": "valjean services",
+      "stability": "experimental",
+      "since": "v0.2.0 (2026-12-23)",
+      "members": {
+        "exit 0": "inherit",
+        "exit 1": "inherit",
+        "exit 2": "inherit",
+        "exit 3": "inherit",
+        "exit 4": "inherit"
+      }
+    },
+    {
+      "kind": "command",
+      "name": "valjean services apply",
+      "stability": "experimental",
+      "since": "v0.2.0 (2026-12-23)",
+      "members": {
+        "config-file": "inherit",
+        "exit 0": "inherit",
+        "exit 1": "inherit",
+        "exit 2": "inherit",
+        "exit 3": "inherit",
+        "exit 4": "inherit"
+      }
+    },
+    {
+      "kind": "command",
+      "name": "valjean services check",
+      "stability": "experimental",
+      "since": "v0.2.0 (2026-12-23)",
+      "members": {
+        "config-file": "inherit",
+        "exit 0": "inherit",
+        "exit 1": "inherit",
+        "exit 2": "inherit",
+        "exit 3": "inherit",
+        "exit 4": "inherit"
+      }
+    },
+    {
+      "kind": "command",
+      "name": "valjean services plan",
+      "stability": "experimental",
+      "since": "v0.2.0 (2026-12-23)",
+      "members": {
+        "config-file": "inherit",
+        "exit 0": "inherit",
+        "exit 1": "inherit",
+        "exit 2": "inherit",
+        "exit 3": "inherit",
+        "exit 4": "inherit"
       }
     }
   ]

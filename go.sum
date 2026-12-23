@@ -40,8 +40,8 @@ github.com/mikeschinkel/go-dt/dtx v0.3.0 h1:l79W8TEsP0qAbkAN17WAM64A8LCFRyvBVrIU
 github.com/mikeschinkel/go-dt/dtx v0.3.0/go.mod h1:pYiPW8ae5JJPLWihw9gBt8xrMrWB7wrT3A7t4HSznz0=
 github.com/mikeschinkel/go-logutil v0.2.1 h1:jYwZCRSA/rlXXNP4grOerzTkMx1OcLZQjarjSJqVFzg=
 github.com/mikeschinkel/go-logutil v0.2.1/go.mod h1:1yNSU+v0f+8anOjTq8hvHG7/A2FcRfVmXfnHTorHNk4=
-github.com/newclarity/valjean-ext v0.0.0-20261223093400-55e01dcd51fe h1:c1nbn7dNs3fY2YLOZFNj92uXh3zwSpWhYVm8DM1sMWk=
-github.com/newclarity/valjean-ext v0.0.0-20261223093400-55e01dcd51fe/go.mod h1:j3YdjqI4A8+IILQAlqbWeiZ3K0hrjMk4NP7CwRXIw4Y=
+github.com/newclarity/valjean-ext v0.0.0-20261223231520-973155202511 h1:sPOMrs+cDkWjAyb1wfraaAq/Vv9q9XbStQHLKvq4aVc=
+github.com/newclarity/valjean-ext v0.0.0-20261223231520-973155202511/go.mod h1:j3YdjqI4A8+IILQAlqbWeiZ3K0hrjMk4NP7CwRXIw4Y=
 github.com/oklog/run v1.1.0 h1:GEenZ1cK0+q0+wsJew9qUg/DyD8k3JzYsZAi5gYi2mA=
 github.com/oklog/run v1.1.0/go.mod h1:sVPdnTZT1zYwAJeCMu2Th4T21pA3FPOQRfWjQlk7DVU=
 github.com/pmezard/go-difflib v1.0.0 h1:4DBwDE0NGyQoBHbLQYPwSUPoCMWR5BEzIk/f1lZbAQM=

@@ -534,7 +534,7 @@ The golden test converts the hand-made site in `testdata/example` and compares t
 just update-golden
 ```
 
-The wording of errors and reports, the file formats and the environment variables each have a stability contract in `.go-stability/contracts.json`, and each format has a JSON Schema in `schemas/`. A test fails when the code and the contracts differ. After a change you mean, update them:
+The commands, the wording of errors and reports, the file formats and the environment variables each have a stability contract in `.go-stability/contracts.json`. Each format has a JSON Schema in `schemas/`, and `schemas/commands.json` describes every command, flag, argument and exit code. A test fails when the code and the contracts differ, and `just lint` checks the contracts with [gostab](https://github.com/mikeschinkel/go-stability). Both run on every push. After a change you mean, update them:
 
 ```bash
 just contracts

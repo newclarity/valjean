@@ -132,7 +132,7 @@ func (e Extension) RunCommand(ctx context.Context, req vjext.CommandRequest, cio
 	case "test request":
 		var data []byte
 		data, err = json.Marshal(req, json.Deterministic(true))
-		_, err = fmt.Fprintln(cio.Stdout, string(data))
+		_, err = fmt.Fprintf(cio.Stdout, "%s\n", data)
 	default:
 		err = errors.New("no such command")
 	}

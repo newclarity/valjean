@@ -1,3 +1,10 @@
 {
-  "cover": ["text", "format", "env"]
+  "require": ["./cmd/valjean"],
+  "cover": ["command", "text", "format", "env"],
+  "text_functions": [
+    ".Printf",
+    ".problem",
+    ".warn",
+    "github.com/mikeschinkel/go-cliutil.Stderrf"
+  ]
 }

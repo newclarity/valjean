@@ -14,6 +14,7 @@ import (
 // TestContracts checks .go-stability/contracts.json and schemas/ against the
 // code. After a change that is meant, run: just contracts
 func TestContracts(t *testing.T) {
+	commands, files := commandContracts(t)
 	contracttest.Check(t, contracttest.Args{
 		Root:   "..",
 		Update: *updateContracts,
@@ -31,7 +32,8 @@ func TestContracts(t *testing.T) {
 		},
 		Env: []string{"CLOUDFLARE_API_TOKEN", "CLOUDFLARE_ACCOUNT_ID", "XDG_CONFIG_HOME"},
 		Text: contracttest.TextOf(t, "..",
-			[]string{"Printf", "Stderrf", "problem", "warn"},
-			[]string{"exthost/internal/testext", "exthost/internal/testext/asexec", "exthost/internal/testext/asplugin", "services/cloudflare/cloudflaretest"}),
+			[]string{"Printf", "Stderrf", "Fprint", "Fprintf", "Fprintln", "Errorf", "problem", "warn"}, nil),
+		More:  commands,
+		Files: files,
 	})
 }

@@ -1,0 +1,861 @@
+{
+  "spec_version": "v0.1",
+  "conventions": {
+    "flag_terminator": "--",
+    "value_separators": [
+      " ",
+      "="
+    ]
+  },
+  "command": {
+    "name": "valjean",
+    "description": "Convert WordPress sites to a Hugo site",
+    "flags": [
+      {
+        "name": "--help",
+        "description": "Show help",
+        "subcommands_inherit": true
+      },
+      {
+        "name": "--verbosity",
+        "aliases": [
+          "-v"
+        ],
+        "description": "Verbosity of most command line output (0 to 3, default 1)",
+        "subcommands_inherit": true,
+        "value": {
+          "type": "int",
+          "default": 1
+        }
+      },
+      {
+        "name": "--quiet",
+        "aliases": [
+          "-q"
+        ],
+        "description": "Disable display of most command line output",
+        "subcommands_inherit": true
+      },
+      {
+        "name": "--dry-run",
+        "description": "Plan and report without writing; convert --dry-run is check",
+        "subcommands_inherit": true
+      },
+      {
+        "name": "--force",
+        "aliases": [
+          "-f"
+        ],
+        "description": "Write even when the output directories already hold pages, or overwrite site files",
+        "subcommands_inherit": true
+      },
+      {
+        "name": "--site",
+        "aliases": [
+          "-s"
+        ],
+        "description": "Hugo site directory to write into",
+        "subcommands_inherit": true,
+        "value": {
+          "type": "string",
+          "default": "."
+        }
+      }
+    ],
+    "exit_codes": [
+      {
+        "code": 0,
+        "description": "The command worked"
+      },
+      {
+        "code": 1,
+        "description": "The command line is wrong"
+      },
+      {
+        "code": 2,
+        "description": "The config can't be loaded, or valjean can't start"
+      },
+      {
+        "code": 3,
+        "description": "The config's values can't be used"
+      },
+      {
+        "code": 4,
+        "description": "The command failed"
+      }
+    ],
+    "commands": [
+      {
+        "name": "check",
+        "description": "Report what convert would do: counts, problems, media and renamed slugs",
+        "arguments": [
+          {
+            "name": "site-files",
+            "description": "Site files written by init",
+            "required": true,
+            "min": 1
+          }
+        ],
+        "exit_codes": [
+          {
+            "code": 0,
+            "description": "The command worked"
+          },
+          {
+            "code": 1,
+            "description": "The command line is wrong"
+          },
+          {
+            "code": 2,
+            "description": "The config can't be loaded, or valjean can't start"
+          },
+          {
+            "code": 3,
+            "description": "The config's values can't be used"
+          },
+          {
+            "code": 4,
+            "description": "The command failed"
+          }
+        ]
+      },
+      {
+        "name": "convert",
+        "description": "Convert one or more WordPress sites into the Hugo site",
+        "flags": [
+          {
+            "name": "--throttle",
+            "description": "Pause between media downloads, such as 2s; default media.throttle in config",
+            "value": {
+              "type": "string"
+            }
+          }
+        ],
+        "arguments": [
+          {
+            "name": "site-files",
+            "description": "Site files written by init",
+            "required": true,
+            "min": 1
+          }
+        ],
+        "exit_codes": [
+          {
+            "code": 0,
+            "description": "The command worked"
+          },
+          {
+            "code": 1,
+            "description": "The command line is wrong"
+          },
+          {
+            "code": 2,
+            "description": "The config can't be loaded, or valjean can't start"
+          },
+          {
+            "code": 3,
+            "description": "The config's values can't be used"
+          },
+          {
+            "code": 4,
+            "description": "The command failed"
+          }
+        ]
+      },
+      {
+        "name": "help",
+        "description": "Show help information",
+        "arguments": [
+          {
+            "name": "command",
+            "description": "Command to explain",
+            "min": 0
+          }
+        ],
+        "exit_codes": [
+          {
+            "code": 0,
+            "description": "The command worked"
+          },
+          {
+            "code": 1,
+            "description": "The command line is wrong"
+          },
+          {
+            "code": 2,
+            "description": "The config can't be loaded, or valjean can't start"
+          },
+          {
+            "code": 3,
+            "description": "The config's values can't be used"
+          },
+          {
+            "code": 4,
+            "description": "The command failed"
+          }
+        ]
+      },
+      {
+        "name": "init",
+        "description": "Draft a site file (\u003cdomain\u003e.yaml) for each WordPress site in a WXR export and/or mysqldump",
+        "flags": [
+          {
+            "name": "--dir",
+            "aliases": [
+              "-d"
+            ],
+            "description": "Directory to write site files into",
+            "value": {
+              "type": "string",
+              "default": "."
+            }
+          },
+          {
+            "name": "--table-prefix",
+            "description": "Table prefix in the dump, when it holds more than one WordPress install",
+            "value": {
+              "type": "string"
+            }
+          }
+        ],
+        "arguments": [
+          {
+            "name": "sources",
+            "description": "WXR exports (.xml) and database dumps (.sql); files for the same site are combined",
+            "required": true,
+            "min": 1
+          }
+        ],
+        "exit_codes": [
+          {
+            "code": 0,
+            "description": "The command worked"
+          },
+          {
+            "code": 1,
+            "description": "The command line is wrong"
+          },
+          {
+            "code": 2,
+            "description": "The config can't be loaded, or valjean can't start"
+          },
+          {
+            "code": 3,
+            "description": "The config's values can't be used"
+          },
+          {
+            "code": 4,
+            "description": "The command failed"
+          }
+        ]
+      },
+      {
+        "name": "plugin",
+        "description": "Install and manage extensions, which convert shortcodes and add commands",
+        "exit_codes": [
+          {
+            "code": 0,
+            "description": "The command worked"
+          },
+          {
+            "code": 1,
+            "description": "The command line is wrong"
+          },
+          {
+            "code": 2,
+            "description": "The config can't be loaded, or valjean can't start"
+          },
+          {
+            "code": 3,
+            "description": "The config's values can't be used"
+          },
+          {
+            "code": 4,
+            "description": "The command failed"
+          }
+        ],
+        "commands": [
+          {
+            "name": "add",
+            "description": "Check a signed extension, show what it does and install it",
+            "flags": [
+              {
+                "name": "--yes",
+                "aliases": [
+                  "-y"
+                ],
+                "description": "Install without asking"
+              }
+            ],
+            "arguments": [
+              {
+                "name": "program",
+                "description": "The extension's program, with its .sig file beside it",
+                "required": true
+              }
+            ],
+            "exit_codes": [
+              {
+                "code": 0,
+                "description": "The command worked"
+              },
+              {
+                "code": 1,
+                "description": "The command line is wrong"
+              },
+              {
+                "code": 2,
+                "description": "The config can't be loaded, or valjean can't start"
+              },
+              {
+                "code": 3,
+                "description": "The config's values can't be used"
+              },
+              {
+                "code": 4,
+                "description": "The command failed"
+              }
+            ]
+          },
+          {
+            "name": "keygen",
+            "description": "For extension authors: make a key to sign with",
+            "arguments": [
+              {
+                "name": "file",
+                "description": "Where to write the secret key",
+                "required": true
+              }
+            ],
+            "exit_codes": [
+              {
+                "code": 0,
+                "description": "The command worked"
+              },
+              {
+                "code": 1,
+                "description": "The command line is wrong"
+              },
+              {
+                "code": 2,
+                "description": "The config can't be loaded, or valjean can't start"
+              },
+              {
+                "code": 3,
+                "description": "The config's values can't be used"
+              },
+              {
+                "code": 4,
+                "description": "The command failed"
+              }
+            ]
+          },
+          {
+            "name": "list",
+            "description": "List extensions and the authors you trust",
+            "exit_codes": [
+              {
+                "code": 0,
+                "description": "The command worked"
+              },
+              {
+                "code": 1,
+                "description": "The command line is wrong"
+              },
+              {
+                "code": 2,
+                "description": "The config can't be loaded, or valjean can't start"
+              },
+              {
+                "code": 3,
+                "description": "The config's values can't be used"
+              },
+              {
+                "code": 4,
+                "description": "The command failed"
+              }
+            ]
+          },
+          {
+            "name": "remove",
+            "description": "Uninstall an extension",
+            "arguments": [
+              {
+                "name": "name",
+                "description": "The extension's name",
+                "required": true
+              }
+            ],
+            "exit_codes": [
+              {
+                "code": 0,
+                "description": "The command worked"
+              },
+              {
+                "code": 1,
+                "description": "The command line is wrong"
+              },
+              {
+                "code": 2,
+                "description": "The config can't be loaded, or valjean can't start"
+              },
+              {
+                "code": 3,
+                "description": "The config's values can't be used"
+              },
+              {
+                "code": 4,
+                "description": "The command failed"
+              }
+            ]
+          },
+          {
+            "name": "sign",
+            "description": "For extension authors: sign a program",
+            "flags": [
+              {
+                "name": "--key",
+                "description": "The secret key file plugin keygen wrote",
+                "required": true,
+                "value": {
+                  "type": "string"
+                }
+              }
+            ],
+            "arguments": [
+              {
+                "name": "program",
+                "description": "The program to sign",
+                "required": true
+              }
+            ],
+            "exit_codes": [
+              {
+                "code": 0,
+                "description": "The command worked"
+              },
+              {
+                "code": 1,
+                "description": "The command line is wrong"
+              },
+              {
+                "code": 2,
+                "description": "The config can't be loaded, or valjean can't start"
+              },
+              {
+                "code": 3,
+                "description": "The config's values can't be used"
+              },
+              {
+                "code": 4,
+                "description": "The command failed"
+              }
+            ]
+          },
+          {
+            "name": "trust",
+            "description": "Trust the extensions an author signs",
+            "flags": [
+              {
+                "name": "--name",
+                "description": "What to call the author",
+                "required": true,
+                "value": {
+                  "type": "string"
+                }
+              }
+            ],
+            "arguments": [
+              {
+                "name": "key",
+                "description": "The author's public key, from their own site",
+                "required": true
+              }
+            ],
+            "exit_codes": [
+              {
+                "code": 0,
+                "description": "The command worked"
+              },
+              {
+                "code": 1,
+                "description": "The command line is wrong"
+              },
+              {
+                "code": 2,
+                "description": "The config can't be loaded, or valjean can't start"
+              },
+              {
+                "code": 3,
+                "description": "The config's values can't be used"
+              },
+              {
+                "code": 4,
+                "description": "The command failed"
+              }
+            ]
+          },
+          {
+            "name": "untrust",
+            "description": "Stop trusting an author",
+            "arguments": [
+              {
+                "name": "key",
+                "description": "The author's public key",
+                "required": true
+              }
+            ],
+            "exit_codes": [
+              {
+                "code": 0,
+                "description": "The command worked"
+              },
+              {
+                "code": 1,
+                "description": "The command line is wrong"
+              },
+              {
+                "code": 2,
+                "description": "The config can't be loaded, or valjean can't start"
+              },
+              {
+                "code": 3,
+                "description": "The config's values can't be used"
+              },
+              {
+                "code": 4,
+                "description": "The command failed"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "name": "redirects",
+        "description": "Build and test a list of 301 redirects for the old URLs, from the site Hugo built",
+        "exit_codes": [
+          {
+            "code": 0,
+            "description": "The command worked"
+          },
+          {
+            "code": 1,
+            "description": "The command line is wrong"
+          },
+          {
+            "code": 2,
+            "description": "The config can't be loaded, or valjean can't start"
+          },
+          {
+            "code": 3,
+            "description": "The config's values can't be used"
+          },
+          {
+            "code": 4,
+            "description": "The command failed"
+          }
+        ],
+        "commands": [
+          {
+            "name": "build",
+            "description": "Write the redirect list",
+            "flags": [
+              {
+                "name": "--public",
+                "description": "Folder Hugo built the site into; default paths.public in config",
+                "value": {
+                  "type": "string"
+                }
+              },
+              {
+                "name": "--list",
+                "description": "Redirect list file; default paths.redirect_list in config",
+                "value": {
+                  "type": "string"
+                }
+              }
+            ],
+            "arguments": [
+              {
+                "name": "site-files",
+                "description": "Site files, for their redirects settings",
+                "min": 0
+              }
+            ],
+            "exit_codes": [
+              {
+                "code": 0,
+                "description": "The command worked"
+              },
+              {
+                "code": 1,
+                "description": "The command line is wrong"
+              },
+              {
+                "code": 2,
+                "description": "The config can't be loaded, or valjean can't start"
+              },
+              {
+                "code": 3,
+                "description": "The config's values can't be used"
+              },
+              {
+                "code": 4,
+                "description": "The command failed"
+              }
+            ]
+          },
+          {
+            "name": "check",
+            "description": "Fail when the redirect list is out of date; print nothing when it is not",
+            "flags": [
+              {
+                "name": "--public",
+                "description": "Folder Hugo built the site into; default paths.public in config",
+                "value": {
+                  "type": "string"
+                }
+              },
+              {
+                "name": "--list",
+                "description": "Redirect list file; default paths.redirect_list in config",
+                "value": {
+                  "type": "string"
+                }
+              }
+            ],
+            "arguments": [
+              {
+                "name": "site-files",
+                "description": "Site files, for their redirects settings",
+                "min": 0
+              }
+            ],
+            "exit_codes": [
+              {
+                "code": 0,
+                "description": "The command worked"
+              },
+              {
+                "code": 1,
+                "description": "The command line is wrong"
+              },
+              {
+                "code": 2,
+                "description": "The config can't be loaded, or valjean can't start"
+              },
+              {
+                "code": 3,
+                "description": "The config's values can't be used"
+              },
+              {
+                "code": 4,
+                "description": "The command failed"
+              }
+            ]
+          },
+          {
+            "name": "replay",
+            "description": "Fail when any old URL in a file does not land where the file says",
+            "flags": [
+              {
+                "name": "--public",
+                "description": "Folder Hugo built the site into; default paths.public in config",
+                "value": {
+                  "type": "string"
+                }
+              },
+              {
+                "name": "--list",
+                "description": "Redirect list file; default paths.redirect_list in config",
+                "value": {
+                  "type": "string"
+                }
+              },
+              {
+                "name": "--urls",
+                "description": "TSV file of old URLs and where each should land",
+                "required": true,
+                "value": {
+                  "type": "string"
+                }
+              },
+              {
+                "name": "--old",
+                "description": "Column holding the old URL or path",
+                "value": {
+                  "type": "string",
+                  "default": "old"
+                }
+              },
+              {
+                "name": "--new",
+                "description": "Column holding the expected path or URL",
+                "value": {
+                  "type": "string",
+                  "default": "new"
+                }
+              }
+            ],
+            "arguments": [
+              {
+                "name": "site-files",
+                "description": "Site files, for their redirects settings",
+                "min": 0
+              }
+            ],
+            "exit_codes": [
+              {
+                "code": 0,
+                "description": "The command worked"
+              },
+              {
+                "code": 1,
+                "description": "The command line is wrong"
+              },
+              {
+                "code": 2,
+                "description": "The config can't be loaded, or valjean can't start"
+              },
+              {
+                "code": 3,
+                "description": "The config's values can't be used"
+              },
+              {
+                "code": 4,
+                "description": "The command failed"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "name": "services",
+        "description": "Set up a site's redirects at Cloudflare from a config file, changing only what differs",
+        "exit_codes": [
+          {
+            "code": 0,
+            "description": "The command worked"
+          },
+          {
+            "code": 1,
+            "description": "The command line is wrong"
+          },
+          {
+            "code": 2,
+            "description": "The config can't be loaded, or valjean can't start"
+          },
+          {
+            "code": 3,
+            "description": "The config's values can't be used"
+          },
+          {
+            "code": 4,
+            "description": "The command failed"
+          }
+        ],
+        "commands": [
+          {
+            "name": "apply",
+            "description": "Make what is live match the config, then try its live checks",
+            "arguments": [
+              {
+                "name": "config-file",
+                "description": "Services config (JSON)",
+                "required": true
+              }
+            ],
+            "exit_codes": [
+              {
+                "code": 0,
+                "description": "The command worked"
+              },
+              {
+                "code": 1,
+                "description": "The command line is wrong"
+              },
+              {
+                "code": 2,
+                "description": "The config can't be loaded, or valjean can't start"
+              },
+              {
+                "code": 3,
+                "description": "The config's values can't be used"
+              },
+              {
+                "code": 4,
+                "description": "The command failed"
+              }
+            ]
+          },
+          {
+            "name": "check",
+            "description": "Fail when what is live differs from the config; print nothing when it doesn't",
+            "arguments": [
+              {
+                "name": "config-file",
+                "description": "Services config (JSON)",
+                "required": true
+              }
+            ],
+            "exit_codes": [
+              {
+                "code": 0,
+                "description": "The command worked"
+              },
+              {
+                "code": 1,
+                "description": "The command line is wrong"
+              },
+              {
+                "code": 2,
+                "description": "The config can't be loaded, or valjean can't start"
+              },
+              {
+                "code": 3,
+                "description": "The config's values can't be used"
+              },
+              {
+                "code": 4,
+                "description": "The command failed"
+              }
+            ]
+          },
+          {
+            "name": "plan",
+            "description": "Show what apply would change; change nothing",
+            "arguments": [
+              {
+                "name": "config-file",
+                "description": "Services config (JSON)",
+                "required": true
+              }
+            ],
+            "exit_codes": [
+              {
+                "code": 0,
+                "description": "The command worked"
+              },
+              {
+                "code": 1,
+                "description": "The command line is wrong"
+              },
+              {
+                "code": 2,
+                "description": "The config can't be loaded, or valjean can't start"
+              },
+              {
+                "code": 3,
+                "description": "The config's values can't be used"
+              },
+              {
+                "code": 4,
+                "description": "The command failed"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}
