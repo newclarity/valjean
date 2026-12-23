@@ -242,6 +242,10 @@ Tool settings, as opposed to site choices, live in `.valjean/config.json` in the
   },
   "dump": {
     "read_buffer": "256MB"
+  },
+  "extensions": {
+    "enabled": {},
+    "order": []
   }
 }
 ```
