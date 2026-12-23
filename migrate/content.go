@@ -18,7 +18,7 @@ type converter struct {
 	// rewrite maps a link or image URL to its new form.
 	rewrite func(string) string
 	// warn records a problem with this post's content.
-	warn    func(string)
+	warn    func(format string, args ...any)
 	blocks  []string // placeholder index → replacement Markdown/HTML
 	fns     []string // footnote ids
 	imgs    []string // held aligned images (inline tokens)
@@ -270,7 +270,7 @@ func (c *converter) toMarkdown(h string) (out string) {
 
 	out, err = md.ConvertString(h)
 	if err != nil {
-		c.warn("markdown conversion failed, kept HTML: " + err.Error())
+		c.warn("markdown conversion failed, kept HTML: %v", err)
 		out = h
 	}
 	return out

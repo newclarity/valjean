@@ -8,6 +8,7 @@ Valjean reads a WordPress **WXR export** (Tools → Export), a **mysqldump** of 
 - **Content converts to Markdown.** Classic-editor and Gutenberg posts, captions, code blocks from the common highlighters, footnotes, embeds and in-page anchors all convert, and editor leftovers are cleaned up. See [Content](#content).
 - **Links between your posts are rewritten.** A link to any of your domains becomes site-relative. A link to a post that moved points at its new URL.
 - **Media is copied.** Files come from a copy of the old web root if you have one. Otherwise Valjean downloads them from the live site, one at a time with a pause between requests, and reports anything it could not find. A missing resized copy such as `photo-300x200.jpg` is replaced by its original (`photo.jpg`, then `photo-scaled.jpg`), and the links follow. Jetpack Photon URLs (`i0.wp.com/yoursite/...`) and resizing queries such as `?resize=` on media links are turned back into plain links to the file.
+- **Extensions add what Valjean lacks.** An extension converts a WordPress plugin's shortcodes, or adds commands. See [Extensions](#extensions).
 - **Several sites can merge into one.** Give `convert` several site files. Path collisions between sites are reported before anything is written.
 
 ## Install
@@ -100,6 +101,12 @@ WXR exports are often incomplete. On real sites they can miss posts, attachments
 | `valjean services plan <services.json>` | Shows what would change at Cloudflare for the site's redirects. Changes nothing. See [Cloudflare redirects](#cloudflare-redirects). |
 | `valjean services apply <services.json>` | Makes those changes, then tries the config's live checks. |
 | `valjean services check <services.json>` | Fails when what is live differs from the config, and prints nothing when it doesn't. |
+| `valjean plugin add <program>` | Checks a signed extension, shows what it does and installs it. See [Extensions](#extensions). |
+| `valjean plugin list` | Lists the extensions, and the authors you trust. |
+| `valjean plugin remove <name>` | Uninstalls an extension. |
+| `valjean plugin trust --name <author> <key>` | Trusts the extensions an author signs. `plugin untrust <key>` takes that back. |
+| `valjean plugin keygen <file>` | For extension authors: makes a key to sign with. |
+| `valjean plugin sign --key <file> <program>` | For extension authors: signs a program. |
 | `valjean help [command]` | Shows help. |
 
 Global flags: `--site/-s <dir>` is the Hugo site to write into (default: the current directory), `--force/-f`, `--dry-run`, `--verbosity/-v <0-3>` and `--quiet/-q`.
@@ -434,6 +441,60 @@ Converted pages keep some HTML: captions, aligned images, tables, embeds, in-pag
 
 - **Date archives** use `layout: year` and `layout: month`, with `year` and `month` in their front matter, so your theme needs `year.html` and `month.html` layouts that list the posts of that period.
 
+## Extensions
+
+An extension converts shortcodes that Valjean leaves as they are, or changes what Valjean makes of the ones it converts. It can also add commands. It is a program, in any language, made with [valjean-ext](https://github.com/newclarity/valjean-ext) or to its JSON Schemas.
+
+### Install one
+
+Every extension is signed by its author. The first time you use an author's extension, get their public key from their own site and trust it:
+
+```bash
+valjean plugin trust --name "Ann Example" <key>
+```
+
+```bash
+valjean plugin add ./gallery
+```
+
+`plugin add` checks the signature, shows what the extension converts, which commands it adds and what it says it needs, and asks before it installs anything. To update an extension, add the new version the same way.
+
+An extension runs with your permissions, like any program you install, so trust only authors you would take a program from. Valjean gives it none of your environment variables except the ones it asked for and you approved, and refuses to run a program that has changed since you installed it. Only you can install an extension: a site's own files can't.
+
+### Choose per site
+
+A site's `.valjean/config.json` can turn an extension off, and choose which ones go first:
+
+```json
+{
+  "extensions": {
+    "enabled": { "gallery": false },
+    "order": ["video", "embeds"]
+  }
+}
+```
+
+A shortcode goes through every extension that converts it. Valjean's own converter comes first, then the extensions in order, each seeing what the ones before it made. The report counts the shortcodes each one changed. When one extension can't convert one shortcode, you get a warning and the page keeps what was there. When an extension stops working altogether, `convert` writes nothing.
+
+### Compile one in
+
+Go developers can build a Valjean with extensions inside, which needs no signature. Import the extensions' packages beside Valjean:
+
+```go
+package main
+
+import (
+	"os"
+
+	_ "example.com/gallery"
+	"github.com/newclarity/valjean/valjeanpkg"
+)
+
+func main() {
+	os.Exit(valjeanpkg.RunCLI(os.Args[1:]))
+}
+```
+
 ## Not built in
 
 These may come in Valjean Pro. If you need one, [join the Pro waitlist](https://valjean.app) and tick the features you want. Found a bug? Please [open an issue](https://github.com/newclarity/valjean/issues).
@@ -463,6 +524,12 @@ The golden test converts the hand-made site in `testdata/example` and compares t
 
 ```bash
 just update-golden
+```
+
+The wording of errors and reports, the file formats and the environment variables each have a stability contract in `.go-stability/contracts.json`, and each format has a JSON Schema in `schemas/`. A test fails when the code and the contracts differ. After a change you mean, update them:
+
+```bash
+just contracts
 ```
 
 ## License

@@ -230,7 +230,7 @@ func (c *converter) runPipeline(sc shortcode, own string) (out ShortcodeOutput) 
 	}
 	out, errs = c.ext.pipeline.Convert(c.ext.ctx, req)
 	for _, err := range errs {
-		c.warn(fmt.Sprintf("[%s]: %v", sc.name, err))
+		c.warn("[%s]: %v", sc.name, err)
 	}
 	for _, name := range out.ChangedBy {
 		if name != ownStage {

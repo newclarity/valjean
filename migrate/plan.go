@@ -563,8 +563,8 @@ func (p *planner) convertEntry(e *planned) {
 	rewrite = p.rewriter()
 	c = &converter{
 		rewrite: rewrite,
-		warn: func(msg string) {
-			p.problem(key, e.wpPath, "%s", msg)
+		warn: func(format string, args ...any) {
+			p.problem(key, e.wpPath, format, args...)
 		},
 	}
 	if p.pipeline != nil {

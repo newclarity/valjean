@@ -1,0 +1,249 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "extensions",
+  "description": "StoreData is StoreFile's content.",
+  "type": "object",
+  "properties": {
+    "version": {
+      "type": "integer"
+    },
+    "authors": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Author"
+      }
+    },
+    "extensions": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Installed"
+      }
+    }
+  },
+  "required": [
+    "version",
+    "authors",
+    "extensions"
+  ],
+  "$defs": {
+    "Args": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "description": {
+          "type": "string"
+        },
+        "required": {
+          "type": "boolean"
+        },
+        "many": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "name",
+        "description"
+      ]
+    },
+    "Author": {
+      "description": "Author is an extension author the user trusts.",
+      "type": "object",
+      "properties": {
+        "key": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "added": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "key",
+        "name",
+        "added"
+      ]
+    },
+    "Command": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "description": {
+          "type": "string"
+        },
+        "usage": {
+          "type": "string"
+        },
+        "args": {
+          "$ref": "#/$defs/Args"
+        },
+        "flags": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Flag"
+          }
+        },
+        "commands": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Command"
+          }
+        },
+        "terminal": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "name",
+        "description"
+      ]
+    },
+    "EnvNeed": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "reason": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "reason"
+      ]
+    },
+    "Flag": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "short": {
+          "type": "string"
+        },
+        "description": {
+          "type": "string"
+        },
+        "type": {
+          "type": "string"
+        },
+        "default": {
+          "type": "string"
+        },
+        "required": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "name",
+        "description",
+        "type"
+      ]
+    },
+    "Installed": {
+      "description": "Installed is one registered extension.",
+      "type": "object",
+      "properties": {
+        "manifest": {
+          "description": "Manifest is what the user approved. Its name is the extension's.",
+          "$ref": "#/$defs/Manifest"
+        },
+        "sha256": {
+          "type": "string"
+        },
+        "author": {
+          "type": "string"
+        },
+        "added": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "manifest",
+        "sha256",
+        "author",
+        "added"
+      ]
+    },
+    "Manifest": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "version": {
+          "type": "string"
+        },
+        "description": {
+          "type": "string"
+        },
+        "author": {
+          "type": "string"
+        },
+        "url": {
+          "type": "string"
+        },
+        "protocols": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            }
+          }
+        },
+        "hooks": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "shortcodes": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "commands": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Command"
+          }
+        },
+        "needs": {
+          "$ref": "#/$defs/Needs"
+        }
+      },
+      "required": [
+        "name",
+        "version",
+        "description"
+      ]
+    },
+    "Needs": {
+      "type": "object",
+      "properties": {
+        "network": {
+          "type": "string"
+        },
+        "site": {
+          "type": "string"
+        },
+        "env": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/EnvNeed"
+          }
+        }
+      }
+    }
+  }
+}

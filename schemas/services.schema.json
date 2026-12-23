@@ -1,0 +1,123 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "services",
+  "description": "Config is how a site's services should be set up.",
+  "type": "object",
+  "properties": {
+    "domain": {
+      "description": "Domain is the site's main domain, without www.",
+      "type": "string"
+    },
+    "settings_dir": {
+      "description": "SettingsDir is a folder in ~/.config for secrets, which never go in this file.",
+      "type": "string"
+    },
+    "host": {
+      "description": "Host and Analytics have one provider each so far, and nothing is set up there yet.",
+      "$ref": "#/$defs/Role"
+    },
+    "dns": {
+      "$ref": "#/$defs/Role"
+    },
+    "analytics": {
+      "$ref": "#/$defs/Role"
+    },
+    "bulk_redirects": {
+      "$ref": "#/$defs/BulkRedirects"
+    },
+    "wildcard_redirects": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/WildcardRedirect"
+      }
+    },
+    "remove_redirects": {
+      "description": "RemoveRedirects holds the refs of wildcard redirects to take down. Dropping one from WildcardRedirects only stops managing it.",
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  },
+  "$defs": {
+    "BulkRedirects": {
+      "description": "BulkRedirects sends exact old paths to their new pages.",
+      "type": "object",
+      "properties": {
+        "list": {
+          "description": "List names the list at the provider.",
+          "type": "string"
+        },
+        "ref": {
+          "description": "Ref identifies the rule that turns the list on; default the list's name.",
+          "type": "string"
+        },
+        "file": {
+          "description": "File is a TSV file of old paths and targets, relative to the config.",
+          "type": "string"
+        },
+        "live_checks": {
+          "description": "LiveChecks are regular expressions. After an apply, the first old path that matches each is requested from the live site.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "Role": {
+      "description": "Role is one of the jobs a provider does for the site.",
+      "type": "object",
+      "properties": {
+        "provider": {
+          "type": "string"
+        }
+      }
+    },
+    "WildcardRedirect": {
+      "description": "WildcardRedirect sends every path that matches a pattern to one page.",
+      "type": "object",
+      "properties": {
+        "ref": {
+          "description": "Ref identifies the rule at the provider.",
+          "type": "string"
+        },
+        "description": {
+          "type": "string"
+        },
+        "path": {
+          "description": "Path is one pattern or several, where * is any characters.",
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          ]
+        },
+        "except": {
+          "description": "Except holds exact paths to leave alone.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "target": {
+          "type": "string"
+        },
+        "same_host": {
+          "description": "SameHost keeps the host name the visitor used, such as www or another subdomain, instead of going to Domain.",
+          "type": "boolean"
+        },
+        "live_check": {
+          "description": "LiveCheck is a path to request from the live site after an apply.",
+          "type": "string"
+        }
+      }
+    }
+  }
+}

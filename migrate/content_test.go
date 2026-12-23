@@ -13,7 +13,7 @@ func convert(t *testing.T, src string) string {
 	var warnings []string
 	c := &converter{
 		rewrite: mustHosts(t, "example.test").rewriteForTest,
-		warn:    func(msg string) { warnings = append(warnings, msg) },
+		warn:    func(format string, args ...any) { warnings = append(warnings, fmt.Sprintf(format, args...)) },
 	}
 	out := c.convertContent(src)
 	if len(warnings) > 0 {
@@ -199,7 +199,7 @@ func TestUnknownCodeClassWarns(t *testing.T) {
 	var warnings []string
 	c := &converter{
 		rewrite: mustHosts(t, "example.test").rewriteForTest,
-		warn:    func(msg string) { warnings = append(warnings, msg) },
+		warn:    func(format string, args ...any) { warnings = append(warnings, fmt.Sprintf(format, args...)) },
 	}
 	c.convertContent(`<pre class="wp-block-code">a</pre><pre class="mystery-hl">b</pre><pre class="brush:php">c</pre>`)
 	if len(warnings) != 1 || !strings.Contains(warnings[0], "mystery-hl") {

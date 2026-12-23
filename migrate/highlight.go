@@ -115,6 +115,6 @@ func (c *converter) reportCodeClass(attrs string) {
 
 	classes = unknownCodeClass(attrs)
 	if classes != "" && c.warn != nil {
-		c.warn(`code block class "` + classes + `" names no language valjean knows; fence left without one unless guessed`)
+		c.warn(`code block class "%s" names no language valjean knows; fence left without one unless guessed`, classes)
 	}
 }

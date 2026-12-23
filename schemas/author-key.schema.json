@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "author-key",
+  "description": "KeyFile holds an extension author's key pair. It is a secret.",
+  "type": "object",
+  "properties": {
+    "format": {
+      "type": "string"
+    },
+    "version": {
+      "type": "integer"
+    },
+    "public": {
+      "type": "string"
+    },
+    "private": {
+      "description": "Private is the ed25519 seed, in base64.",
+      "type": "string",
+      "contentEncoding": "base64"
+    }
+  },
+  "required": [
+    "format",
+    "version",
+    "public",
+    "private"
+  ]
+}

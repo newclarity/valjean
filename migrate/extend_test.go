@@ -3,6 +3,7 @@ package migrate
 import (
 	"context"
 	"errors"
+	"fmt"
 	"maps"
 	"reflect"
 	"strings"
@@ -46,7 +47,7 @@ func convertWith(t *testing.T, p fakePipeline, src string) (out string, c *conve
 	t.Helper()
 	c = &converter{
 		rewrite: mustHosts(t, "example.test").rewriteForTest,
-		warn:    func(msg string) { warnings = append(warnings, msg) },
+		warn:    func(format string, args ...any) { warnings = append(warnings, fmt.Sprintf(format, args...)) },
 		ext:     &extender{ctx: t.Context(), pipeline: p, post: vjext.Post{ID: 7, Type: "post"}, used: map[string]int{}},
 	}
 	out = c.convertContent(src)

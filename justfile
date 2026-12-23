@@ -21,6 +21,10 @@ test:
 update-golden:
     go test ./valjeanpkg -run TestConvertGolden -update
 
+# Rewrite schemas/ after a change to a file format, and add missing contracts
+contracts:
+    go test ./valjeanpkg -run TestContracts -update-contracts
+
 # Build the release archives and checksums.txt in dist/ from a tag's source
 dist tag:
     #!/usr/bin/env bash

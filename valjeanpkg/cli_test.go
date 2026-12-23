@@ -25,6 +25,8 @@ import (
 
 var update = flag.Bool("update", false, "rewrite testdata/golden from this run's output")
 
+var updateContracts = flag.Bool("update-contracts", false, "rewrite schemas/ and add missing contracts")
+
 const (
 	siteFile  = "../testdata/example/example.test.yaml"
 	goldenDir = "../testdata/golden"

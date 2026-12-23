@@ -1,0 +1,196 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "config",
+  "description": "Config is .valjean/config.json in the Hugo site, layered over ~/.config/valjean/config.json. It holds tool settings only; each WordPress site's choices live in that site's YAML file.",
+  "type": "object",
+  "properties": {
+    "paths": {
+      "$ref": "#/$defs/PathsConfig"
+    },
+    "outputs": {
+      "$ref": "#/$defs/OutputsConfig"
+    },
+    "redirects": {
+      "$ref": "#/$defs/RedirectsConfig"
+    },
+    "media": {
+      "$ref": "#/$defs/MediaConfig"
+    },
+    "front_matter": {
+      "$ref": "#/$defs/FrontMatterConfig"
+    },
+    "dump": {
+      "$ref": "#/$defs/DumpConfig"
+    },
+    "extensions": {
+      "$ref": "#/$defs/ExtensionsConfig"
+    }
+  },
+  "$defs": {
+    "DumpConfig": {
+      "description": "DumpConfig controls how database dumps are read.",
+      "type": "object",
+      "properties": {
+        "read_buffer": {
+          "description": "ReadBuffer is how much of a dump to read at a time, such as \"256MB\" or \"8GB\", or \"all\" to read the whole file at once. Bigger is a little faster and uses more memory.",
+          "type": "string"
+        }
+      }
+    },
+    "ExtensionsConfig": {
+      "description": "ExtensionsConfig chooses among the extensions the user has installed. A site can't install one: a site's own config may come from someone else.",
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "description": "Enabled turns an extension off with false. One not listed is on.",
+          "type": "object",
+          "additionalProperties": {
+            "type": "boolean"
+          }
+        },
+        "order": {
+          "description": "Order lists the extensions that convert shortcodes first, in order.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "FrontMatterConfig": {
+      "description": "FrontMatterConfig reshapes every converted page's front matter for the Hugo theme: the preset first, then renames, then drops.",
+      "type": "object",
+      "properties": {
+        "preset": {
+          "description": "Preset writes the featured image where a theme looks for it: papermod (cover.image), stack (image), ananke (featured_image) or blowfish (featureimage). Empty leaves only images:.",
+          "type": "string"
+        },
+        "rename": {
+          "description": "Rename maps a field valjean writes to the name your theme wants.",
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "drop": {
+          "description": "Drop lists fields to leave out.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "MediaConfig": {
+      "description": "MediaConfig controls media downloads.",
+      "type": "object",
+      "properties": {
+        "download": {
+          "type": "boolean"
+        },
+        "throttle": {
+          "description": "Throttle is the pause between downloads, such as \"1s\" or \"250ms\".",
+          "type": "string"
+        },
+        "user_agent": {
+          "type": "string"
+        },
+        "featured_image": {
+          "description": "FeaturedImage is where a post's featured image goes: \"static\" leaves it at its old path; \"bundle\" also copies it into the post's bundle as cover.<ext>, so themes can resize it.",
+          "type": "string"
+        }
+      }
+    },
+    "OutputsConfig": {
+      "description": "OutputsConfig turns optional outputs on and off.",
+      "type": "object",
+      "properties": {
+        "comments": {
+          "type": "boolean"
+        },
+        "term_pages": {
+          "type": "boolean"
+        },
+        "date_archives": {
+          "type": "boolean"
+        },
+        "terms_json": {
+          "type": "boolean"
+        },
+        "hugo_permalinks": {
+          "description": "HugoPermalinks adds a permalinks rule to hugo.toml or hugo.yaml when that is safe, so posts need no url: field.",
+          "type": "boolean"
+        },
+        "nested_pages": {
+          "description": "NestedPages keeps child pages inside their parent's folder, which makes the parent a section rendered by the theme's list layout. Off, they go beside it (about/team becomes about-team), keeping their URLs.",
+          "type": "boolean"
+        }
+      }
+    },
+    "PathsConfig": {
+      "description": "PathsConfig holds every place valjean writes, relative to the Hugo site.",
+      "type": "object",
+      "properties": {
+        "posts": {
+          "type": "string"
+        },
+        "pages": {
+          "type": "string"
+        },
+        "content": {
+          "type": "string"
+        },
+        "static": {
+          "type": "string"
+        },
+        "data": {
+          "type": "string"
+        },
+        "reports": {
+          "type": "string"
+        },
+        "redirects_json": {
+          "type": "string"
+        },
+        "netlify_redirects": {
+          "type": "string"
+        },
+        "cloudflare_redirects": {
+          "type": "string"
+        },
+        "apache_redirects": {
+          "type": "string"
+        },
+        "nginx_redirects": {
+          "type": "string"
+        },
+        "nginx_maps": {
+          "type": "string"
+        },
+        "old_urls": {
+          "type": "string"
+        },
+        "redirect_list": {
+          "description": "RedirectList is the list `valjean redirects build` writes, and Public the site Hugo built, which the list is resolved against.",
+          "type": "string"
+        },
+        "public": {
+          "type": "string"
+        }
+      }
+    },
+    "RedirectsConfig": {
+      "description": "RedirectsConfig chooses redirect formats beyond redirects.json and aliases.",
+      "type": "object",
+      "properties": {
+        "formats": {
+          "description": "Formats lists any of netlify, cloudflare, apache and nginx; netlify and cloudflare both write _redirects, so pick one.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  }
+}

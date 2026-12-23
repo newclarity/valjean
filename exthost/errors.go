@@ -30,12 +30,12 @@ var (
 
 // Errors while an extension runs.
 var (
-	ErrStarting       = errors.New("starting the extension")
-	ErrCallFailed     = errors.New("the extension stopped answering")
-	ErrProgramFailed  = errors.New("the extension's program failed")
-	ErrCommandFailed  = errors.New("the extension's command failed")
-	ErrInvalidReply   = errors.New("the extension sent a reply valjean can't read")
-	ErrDisabled       = errors.New("the extension is turned off in this site's config")
-	ErrNeedsTerminal  = errors.New("the command needs the terminal, which only a program that speaks valjean.exec can have")
+	ErrStarting        = errors.New("starting the extension")
+	ErrCallFailed      = errors.New("the extension stopped answering")
+	ErrProgramFailed   = errors.New("the extension's program failed")
+	ErrCommandFailed   = errors.New("the extension's command failed")
+	ErrInvalidReply    = errors.New("the extension sent a reply valjean can't read")
+	ErrDisabled        = errors.New("the extension is turned off in this site's config")
+	ErrNeedsTerminal   = errors.New("the command needs the terminal, which only a program that speaks valjean.exec can have")
 	ErrTooManyCommands = errors.New("extensions add more commands than valjean can hold")
 )

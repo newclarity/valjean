@@ -1,0 +1,48 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "comments",
+  "type": "array",
+  "items": {
+    "$ref": "#/$defs/Comment"
+  },
+  "$defs": {
+    "Comment": {
+      "description": "Comment is one approved legacy comment as comments.json stores it. Author emails and IP addresses are never written.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "integer"
+        },
+        "parent": {
+          "type": "integer"
+        },
+        "author": {
+          "type": "string"
+        },
+        "url": {
+          "type": "string"
+        },
+        "date": {
+          "type": "string"
+        },
+        "depth": {
+          "description": "Depth is how deep a reply is nested: 0 for a comment on the post.",
+          "type": "integer"
+        },
+        "kind": {
+          "description": "Kind is pingback or trackback; empty for ordinary comments.",
+          "type": "string"
+        },
+        "html": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "author",
+        "date",
+        "html"
+      ]
+    }
+  }
+}

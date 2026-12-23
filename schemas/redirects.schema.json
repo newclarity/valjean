@@ -1,0 +1,42 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "redirects",
+  "description": "Redirects is every redirect the conversion produces. redirects.json holds all of it; server formats hold Exact only.",
+  "type": "object",
+  "properties": {
+    "exact": {
+      "description": "Exact maps a lowercase old path to its target.",
+      "type": "object",
+      "additionalProperties": {
+        "type": "string"
+      }
+    },
+    "rules": {
+      "description": "Rules are regular-expression redirects, tried in order.",
+      "type": "array",
+      "items": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "minItems": 2,
+        "maxItems": 2
+      }
+    },
+    "ids": {
+      "description": "IDs maps site key → WordPress post ID → path, for ?p=ID and ?page_id=ID shortlinks.",
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": {
+          "type": "string"
+        }
+      }
+    }
+  },
+  "required": [
+    "exact",
+    "rules",
+    "ids"
+  ]
+}

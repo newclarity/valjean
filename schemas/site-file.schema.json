@@ -1,0 +1,319 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "site-file",
+  "description": "Spec is one site file.",
+  "type": "object",
+  "properties": {
+    "key": {
+      "description": "Key is a short name for the site, such as \"blog\". It appears in each converted page's wp_site front matter and in redirects.json.",
+      "type": "string"
+    },
+    "domains": {
+      "description": "Domains lists every host name the site was served from. The first is where missing media is downloaded from. Links to any of them become site-relative.",
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "sources": {
+      "description": "Sources names the files to read.",
+      "$ref": "#/$defs/Sources"
+    },
+    "post_types": {
+      "description": "PostTypes lists the WordPress post types to convert; default post and page.",
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "taxonomies": {
+      "description": "Taxonomies maps WordPress taxonomy names (category, post_tag, ...) to how their terms become Hugo terms.",
+      "type": "object",
+      "additionalProperties": {
+        "$ref": "#/$defs/Taxonomy"
+      }
+    },
+    "add_terms": {
+      "description": "AddTerms adds terms to every item from this site: Hugo taxonomy → term slugs. Useful when merging sites.",
+      "type": "object",
+      "additionalProperties": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      }
+    },
+    "authors": {
+      "description": "Authors maps an author's WordPress nicename (the slug in /author/x/) to the name written in author:. Naming any turns author: on even for a site with one author.",
+      "type": "object",
+      "additionalProperties": {
+        "type": "string"
+      }
+    },
+    "meta": {
+      "description": "Meta copies postmeta keys into front matter: meta key → front matter field, or \"\" to use the key itself. Only plain values are copied; a serialized PHP value is reported instead.",
+      "type": "object",
+      "additionalProperties": {
+        "type": "string"
+      }
+    },
+    "slugs": {
+      "description": "Slugs holds slug repairs.",
+      "$ref": "#/$defs/Slugs"
+    },
+    "items": {
+      "description": "Items holds exceptions for single posts or pages.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Item"
+      }
+    },
+    "redirects": {
+      "description": "Redirects adds redirects from outside WordPress.",
+      "$ref": "#/$defs/Redirects"
+    }
+  },
+  "required": [
+    "key",
+    "domains",
+    "sources"
+  ],
+  "$defs": {
+    "Item": {
+      "description": "Item is an exception for one post or page, found by its WordPress path.",
+      "type": "object",
+      "properties": {
+        "path": {
+          "description": "Path is the item's WordPress URL path, such as /2010/hello-world/.",
+          "type": "string"
+        },
+        "action": {
+          "description": "Action is skip, draft, redirect, or empty to import normally.",
+          "type": "string"
+        },
+        "to": {
+          "description": "To is where a redirect action sends the old URL.",
+          "type": "string"
+        },
+        "url": {
+          "description": "URL gives the item a new URL path; the old one becomes an alias.",
+          "type": "string"
+        },
+        "terms": {
+          "description": "Terms edits the item's terms, by Hugo taxonomy.",
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/TermEdit"
+          }
+        },
+        "front_matter": {
+          "description": "FrontMatter adds or replaces front matter fields.",
+          "type": "object",
+          "additionalProperties": {}
+        }
+      },
+      "required": [
+        "path"
+      ]
+    },
+    "RedirectFile": {
+      "description": "RedirectFile is a TSV file whose header row names its columns.",
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string"
+        },
+        "old": {
+          "description": "Old and New name the columns; defaults \"old\" and \"new\".",
+          "type": "string"
+        },
+        "new": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "path"
+      ]
+    },
+    "Redirects": {
+      "description": "Redirects adds redirects from outside WordPress.",
+      "type": "object",
+      "properties": {
+        "exact": {
+          "description": "Exact maps an old path to a new path or URL.",
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "rules": {
+          "description": "Rules are regular expressions tried in order, written to redirects.json only.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Rule"
+          }
+        },
+        "files": {
+          "description": "Files are tab-separated files of old → new paths.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/RedirectFile"
+          }
+        },
+        "old_urls": {
+          "description": "OldURLs are files of more old URLs, such as paths from access logs.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/URLFile"
+          }
+        },
+        "skip": {
+          "description": "Skip lists regular expressions, ignoring case, for old paths that something ahead of the list answers, such as a firewall rule.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "term_pages": {
+          "description": "TermPages maps a Hugo taxonomy to the path of its terms' permanent pages, for a site that has them: tags → /archive/tags/.",
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "Rule": {
+      "description": "Rule is one regular-expression redirect.",
+      "type": "object",
+      "properties": {
+        "from": {
+          "type": "string"
+        },
+        "to": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "from",
+        "to"
+      ]
+    },
+    "Slugs": {
+      "description": "Slugs holds slug repairs.",
+      "type": "object",
+      "properties": {
+        "redash": {
+          "description": "Redash rebuilds dashed slugs for posts whose slug is their title squeezed together without dashes, as some old blog imports left them. The old URL keeps working as an alias.",
+          "type": "boolean"
+        }
+      }
+    },
+    "Sources": {
+      "description": "Sources names a site's input files. At least one of WXR or Dump is required.",
+      "type": "object",
+      "properties": {
+        "wxr": {
+          "description": "WXR is a WordPress export file (Tools → Export → All content).",
+          "type": "string"
+        },
+        "dump": {
+          "description": "Dump is a mysqldump or phpMyAdmin SQL export of the site's database. When both are given, the dump is the source of truth.",
+          "type": "string"
+        },
+        "table_prefix": {
+          "description": "TablePrefix such as \"wp_\"; detected from the dump when empty.",
+          "type": "string"
+        },
+        "docroot": {
+          "description": "Docroot is a copy of the site's web root, where media files are found by their URL path. Files not found are downloaded from the live site.",
+          "type": "string"
+        },
+        "uploads_url_path": {
+          "description": "UploadsURLPath overrides the URL path uploads are served from.",
+          "type": "string"
+        }
+      }
+    },
+    "Taxonomy": {
+      "description": "Taxonomy says what one WordPress taxonomy becomes.",
+      "type": "object",
+      "properties": {
+        "hugo": {
+          "description": "Hugo is the Hugo taxonomy its terms go to. Defaults: category → categories, post_tag → tags, anything else → its own name.",
+          "type": "string"
+        },
+        "skip": {
+          "description": "Skip leaves the whole taxonomy out.",
+          "type": "boolean"
+        },
+        "terms": {
+          "description": "Terms maps an old term slug to its new terms. A target is a slug in the Hugo taxonomy above, or \"taxonomy:slug\" for another one. An empty list drops the term. Unlisted terms keep their slug.",
+          "type": "object",
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            ]
+          }
+        },
+        "names": {
+          "description": "Names gives display names to new or renamed terms, by slug.",
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "TermEdit": {
+      "description": "TermEdit changes one item's terms in one Hugo taxonomy.",
+      "type": "object",
+      "properties": {
+        "set": {
+          "description": "Set replaces the terms; an empty list removes them all.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "add": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "remove": {
+          "description": "Remove takes terms away after Set and Add.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "URLFile": {
+      "description": "URLFile is a file of old URLs or paths: one per line, or a TSV file whose header row names its columns.",
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string"
+        },
+        "column": {
+          "description": "Column names the TSV column; empty means one URL per line, no header.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "path"
+      ]
+    }
+  }
+}
