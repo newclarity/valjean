@@ -128,8 +128,11 @@ type Slugs struct {
 
 // Item is an exception for one post or page, found by its WordPress path.
 type Item struct {
+	// ID is the item's WordPress post ID. It picks the item when two posts
+	// had the same URL path; otherwise Path does.
+	ID int `yaml:"id,omitempty"`
 	// Path is the item's WordPress URL path, such as /2010/hello-world/.
-	Path string `yaml:"path"`
+	Path string `yaml:"path,omitempty"`
 	// Action is skip, draft, redirect, or empty to import normally.
 	Action string `yaml:"action,omitempty"`
 	// To is where a redirect action sends the old URL.
@@ -226,15 +229,23 @@ func DefaultHugoTaxonomy(wpTaxonomy string) (name string) {
 	return name
 }
 
-// Item returns the exception for a WordPress path, or nil.
-func (s *Spec) Item(wpPath string) (item *Item) {
+// Item returns the exception for a post, by its ID, else by its WordPress
+// path; or nil.
+func (s *Spec) Item(id int, wpPath string) (item *Item) {
 	wpPath = normalizePath(wpPath)
 	for _, it := range s.Items {
-		if strings.EqualFold(it.Path, wpPath) {
+		if it.ID != 0 && it.ID == id {
 			item = it
-			break
+			goto end
 		}
 	}
+	for _, it := range s.Items {
+		if it.ID == 0 && strings.EqualFold(it.Path, wpPath) {
+			item = it
+			goto end
+		}
+	}
+end:
 	return item
 }
 

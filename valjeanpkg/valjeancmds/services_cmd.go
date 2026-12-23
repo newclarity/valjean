@@ -24,7 +24,7 @@ func NewServicesCmd() cliutil.Command {
 		Name:        "services",
 		Usage:       "services <plan|apply|check>",
 		Description: "Set up a site's redirects at Cloudflare from a config file, changing only what differs",
-		Order:       5,
+		Order:       6,
 	})
 	return c
 }

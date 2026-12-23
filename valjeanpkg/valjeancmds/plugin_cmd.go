@@ -21,7 +21,7 @@ func NewPluginCmd() cliutil.Command {
 		Name:        "plugin",
 		Usage:       "plugin <add|list|remove|trust|untrust|keygen|sign>",
 		Description: "Install and manage extensions, which convert shortcodes and add commands",
-		Order:       6,
+		Order:       7,
 	})
 	return c
 }

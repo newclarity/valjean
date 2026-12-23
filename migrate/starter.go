@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"net/url"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
 
@@ -12,6 +13,12 @@ import (
 	"github.com/newclarity/valjean/wpsrc"
 )
 
+// defaultTablePrefix is the table prefix WordPress installs with.
+const defaultTablePrefix = "wp_"
+
+// reNotKeyChars matches what a site key may not hold.
+var reNotKeyChars = regexp.MustCompile(`[^a-z0-9-]+`)
+
 // StarterArgs is what Starters needs.
 type StarterArgs struct {
 	// Sources are WXR exports and database dumps, in any order. Files for
@@ -19,8 +26,13 @@ type StarterArgs struct {
 	Sources []dt.Filepath
 	// OutDir is where the site files will be written; their source paths
 	// are made relative to it.
-	OutDir      dt.DirPath
+	OutDir dt.DirPath
+	// TablePrefix picks one site of a dump that holds several. Empty means
+	// every site in it gets a site file.
 	TablePrefix string
+	// Warn, when set, is told of each site skipped because it names no
+	// home URL.
+	Warn func(format string, args ...any)
 }
 
 // StarterFile is one site file to write.
@@ -30,49 +42,68 @@ type StarterFile struct {
 	Domain   string
 	WXR      dt.Filepath
 	Dump     dt.Filepath
-	Text     string
-	Posts    int
-	Pages    int
+	// Prefix is the dump's table prefix for this site.
+	Prefix string
+	Text   string
+	Posts  int
+	Pages  int
+	// name is the file name without .yaml, and the key's source.
+	name string
+	// dumpSite is the site already read from Dump.
+	dumpSite *wpsrc.Site
+}
+
+// starterSet gathers the sources of each site, by domain.
+type starterSet struct {
+	args   StarterArgs
+	byName map[string]*StarterFile
+	names  []string
 }
 
 // Starters loads each source and drafts one site file per WordPress site.
 func Starters(args StarterArgs) (files []*StarterFile, err error) {
-	var byDomain map[string]*StarterFile
+	var set *starterSet
 	var sf *StarterFile
-	var domain string
 	var isDump bool
 	var site *wpsrc.Site
-	var domains []string
+	var sites []wpsrc.DumpSite
 
-	byDomain = map[string]*StarterFile{}
+	set = &starterSet{args: args, byName: map[string]*StarterFile{}}
 	for _, src := range args.Sources {
 		isDump, err = isDumpFile(src)
 		if err != nil {
 			goto end
 		}
+		if isDump && args.TablePrefix == "" {
+			sites, err = wpsrc.LoadDumpSites(wpsrc.LoadDumpArgs{Filepath: src})
+			if err != nil {
+				goto end
+			}
+			// WordPress's default prefix keeps the plain name when another
+			// site of the dump has the same domain.
+			sort.SliceStable(sites, func(i, j int) bool {
+				return sites[i].Prefix == defaultTablePrefix && sites[j].Prefix != defaultTablePrefix
+			})
+			for _, ds := range sites {
+				err = set.add(src, true, ds.Prefix, ds.Site, len(sites) > 1)
+				if err != nil {
+					goto end
+				}
+			}
+			continue
+		}
 		site, err = loadOne(src, isDump, args.TablePrefix)
 		if err != nil {
 			goto end
 		}
-		domain = siteHost(site)
-		if domain == "" {
-			err = NewErr(ErrNoHomeURL, src.ErrKV())
-			goto end
-		}
-		sf = byDomain[domain]
-		if sf == nil {
-			sf = &StarterFile{Domain: domain}
-			byDomain[domain] = sf
-			domains = append(domains, domain)
-		}
-		err = sf.setSource(src, isDump)
+		err = set.add(src, isDump, args.TablePrefix, site, false)
 		if err != nil {
 			goto end
 		}
 	}
-	sort.Strings(domains)
-	for _, domain = range domains {
-		sf = byDomain[domain]
+	sort.Strings(set.names)
+	for _, name := range set.names {
+		sf = set.byName[name]
 		err = sf.draft(args)
 		if err != nil {
 			goto end
@@ -81,6 +112,52 @@ func Starters(args StarterArgs) (files []*StarterFile, err error) {
 	}
 end:
 	return files, err
+}
+
+// add files one source of one site under the site's domain. A site of a
+// dump that holds several is skipped, with a warning, when it names no home
+// URL; and named after its domain and table prefix when another site of the
+// same dump has its domain, as a copy of a site in one database has.
+func (s *starterSet) add(src dt.Filepath, isDump bool, prefix string, site *wpsrc.Site, oneOfMany bool) (err error) {
+	var domain, name string
+	var sf *StarterFile
+
+	domain = siteHost(site)
+	if domain == "" && oneOfMany {
+		s.warn("%s: the site with table prefix %s names no home URL; skipped", src.Base(), prefix)
+		goto end
+	}
+	if domain == "" {
+		err = NewErr(ErrNoHomeURL, src.ErrKV())
+		goto end
+	}
+	name = strings.TrimPrefix(domain, "www.") + homePathName(site)
+	sf = s.byName[name]
+	if sf != nil && isDump && sf.Dump == src {
+		name += "-" + strings.ReplaceAll(strings.TrimSuffix(prefix, "_"), "_", "-")
+		sf = s.byName[name]
+	}
+	if sf == nil {
+		sf = &StarterFile{Domain: domain, name: name}
+		s.byName[name] = sf
+		s.names = append(s.names, name)
+	}
+	err = sf.setSource(src, isDump)
+	if err != nil {
+		goto end
+	}
+	if isDump {
+		sf.Prefix = prefix
+		sf.dumpSite = site
+	}
+end:
+	return err
+}
+
+func (s *starterSet) warn(format string, args ...any) {
+	if s.args.Warn != nil {
+		s.args.Warn(format, args...)
+	}
 }
 
 func (sf *StarterFile) setSource(src dt.Filepath, isDump bool) (err error) {
@@ -102,12 +179,12 @@ func (sf *StarterFile) draft(args StarterArgs) (err error) {
 	var result *wpsrc.LoadResult
 	var sa sitespec.StarterArgs
 
-	result, err = wpsrc.Load(wpsrc.LoadArgs{WXR: sf.WXR, Dump: sf.Dump, TablePrefix: args.TablePrefix})
+	result, err = wpsrc.Load(wpsrc.LoadArgs{WXR: sf.WXR, Dump: sf.Dump, TablePrefix: sf.Prefix, DumpSite: sf.dumpSite})
 	if err != nil {
 		goto end
 	}
-	sf.Key = strings.ReplaceAll(strings.TrimPrefix(sf.Domain, "www."), ".", "-")
-	sf.Filepath = dt.FilepathJoin(args.OutDir, strings.TrimPrefix(sf.Domain, "www.")+".yaml")
+	sf.Key = strings.Trim(reNotKeyChars.ReplaceAllString(sf.name, "-"), "-")
+	sf.Filepath = dt.FilepathJoin(args.OutDir, sf.name+".yaml")
 	sa = sitespec.StarterArgs{
 		Key:         sf.Key,
 		Domains:     siteHosts(result.Site),
@@ -167,13 +244,14 @@ end:
 	return site, err
 }
 
-// isDumpFile tells a SQL dump from a WXR export by extension, else by content.
+// isDumpFile tells a SQL dump from a WXR export by extension, else by
+// content. A .gz file is taken to be a compressed dump.
 func isDumpFile(src dt.Filepath) (isDump bool, err error) {
 	var data []byte
 	var head []byte
 
 	switch strings.ToLower(string(src.Ext())) {
-	case ".sql":
+	case ".sql", ".gz":
 		isDump = true
 		goto end
 	case ".xml", ".wxr":
@@ -202,6 +280,27 @@ func siteHost(site *wpsrc.Site) (host string) {
 }
 
 // siteHosts lists the hosts of the site's home and site URLs.
+// homePathName is the path of the site's home URL as a name suffix, such
+// as "-blog" for a site of a subdirectory network at example.com/blog/;
+// empty for a site at the root.
+func homePathName(site *wpsrc.Site) (name string) {
+	var u *url.URL
+	var err error
+	var path string
+
+	u, err = url.Parse(site.Options[wpsrc.HomeOption])
+	if err != nil {
+		goto end
+	}
+	path = strings.Trim(strings.ToLower(u.Path), "/")
+	if path == "" {
+		goto end
+	}
+	name = "-" + strings.Trim(reNotKeyChars.ReplaceAllString(path, "-"), "-")
+end:
+	return name
+}
+
 func siteHosts(site *wpsrc.Site) (hosts []string) {
 	var u *url.URL
 	var err error

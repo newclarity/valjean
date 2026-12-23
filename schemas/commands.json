@@ -120,6 +120,68 @@
         ]
       },
       {
+        "name": "conflicts",
+        "description": "Settle posts that had the same URL as another post, from the file check writes",
+        "exit_codes": [
+          {
+            "code": 0,
+            "description": "The command worked"
+          },
+          {
+            "code": 1,
+            "description": "The command line is wrong"
+          },
+          {
+            "code": 2,
+            "description": "The config can't be loaded, or valjean can't start"
+          },
+          {
+            "code": 3,
+            "description": "The config's values can't be used"
+          },
+          {
+            "code": 4,
+            "description": "The command failed"
+          }
+        ],
+        "commands": [
+          {
+            "name": "apply",
+            "description": "Copy the titles, URLs and actions in \u003csite\u003e.url-conflicts.json into the site file",
+            "arguments": [
+              {
+                "name": "site-files",
+                "description": "Site files whose conflicts files to apply",
+                "required": true,
+                "min": 1
+              }
+            ],
+            "exit_codes": [
+              {
+                "code": 0,
+                "description": "The command worked"
+              },
+              {
+                "code": 1,
+                "description": "The command line is wrong"
+              },
+              {
+                "code": 2,
+                "description": "The config can't be loaded, or valjean can't start"
+              },
+              {
+                "code": 3,
+                "description": "The config's values can't be used"
+              },
+              {
+                "code": 4,
+                "description": "The command failed"
+              }
+            ]
+          }
+        ]
+      },
+      {
         "name": "convert",
         "description": "Convert one or more WordPress sites into the Hugo site",
         "flags": [

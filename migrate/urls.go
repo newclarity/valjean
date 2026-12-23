@@ -186,11 +186,16 @@ func firstCategory(post *wpsrc.Post) (slug string) {
 
 const wpDateLayout = "2006-01-02 15:04:05"
 
+// maxZoneOffset is the farthest any time zone is from GMT.
+const maxZoneOffset = 14 * time.Hour
+
 // wpLocalTime returns the post's local WordPress time with its real UTC
 // offset, so Hugo shows the same date WordPress did.
+
 func wpLocalTime(gmt, local string) (out string) {
 	var g, l string
 	var gt, lt time.Time
+	var offset time.Duration
 	var err error
 
 	g, l = wpTime(gmt, ""), wpTime(local, "")
@@ -208,7 +213,13 @@ func wpLocalTime(gmt, local string) (out string) {
 		out = g
 		goto end
 	}
-	out = gt.In(time.FixedZone("", int(lt.Sub(gt).Seconds()))).Format(time.RFC3339)
+	offset = lt.Sub(gt)
+	if offset > maxZoneOffset || offset < -maxZoneOffset {
+		// No time zone is that far from GMT, so the GMT time is wrong.
+		out = l
+		goto end
+	}
+	out = gt.In(time.FixedZone("", int(offset.Seconds()))).Format(time.RFC3339)
 end:
 	return out
 }

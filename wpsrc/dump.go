@@ -1,6 +1,10 @@
 package wpsrc
 
 import (
+	"bufio"
+	"bytes"
+	"compress/gzip"
+	"io"
 	"os"
 	"regexp"
 	"slices"
@@ -67,39 +71,15 @@ type LoadDumpArgs struct {
 	ReadBuffer int64
 }
 
-// LoadDump reads a site from a mysqldump or phpMyAdmin SQL export. It
-// reads ReadBuffer bytes at a time and keeps only the rows valjean uses.
+// LoadDump reads a site from a mysqldump or phpMyAdmin SQL export, which
+// may be gzip-compressed. It reads ReadBuffer bytes at a time and keeps only
+// the rows valjean uses.
 func LoadDump(args LoadDumpArgs) (site *Site, prefix string, err error) {
-	var f *os.File
-	var info os.FileInfo
 	var dump *sqlDump
-	var chunk int64
 	var meta *metaRows
 
-	f, err = args.Filepath.Open()
+	dump, meta, err = readDump(args)
 	if err != nil {
-		err = NewErr(ErrReadingDump, args.Filepath.ErrKV(), err)
-		goto end
-	}
-	defer closeDump(f, args.Filepath, &err)
-	chunk = args.ReadBuffer
-	if chunk < 0 {
-		info, err = f.Stat()
-		if err != nil {
-			err = NewErr(ErrReadingDump, args.Filepath.ErrKV(), err)
-			goto end
-		}
-		chunk = info.Size() + 1
-	}
-	meta = newMetaRows()
-	dump, err = parseSQLDumpFrom(sqlDumpArgs{
-		Reader: f,
-		Chunk:  int(chunk),
-		Want:   wantTables(args.TablePrefix),
-		Keep:   meta.keep,
-	})
-	if err != nil {
-		err = WithErr(err, args.Filepath.ErrKV())
 		goto end
 	}
 	prefix = args.TablePrefix
@@ -116,6 +96,84 @@ func LoadDump(args LoadDumpArgs) (site *Site, prefix string, err error) {
 	}
 end:
 	return site, prefix, err
+}
+
+// DumpSite is one WordPress site read from a dump that may hold several.
+type DumpSite struct {
+	Prefix string
+	Site   *Site
+}
+
+// LoadDumpSites reads every WordPress site in a dump, such as each site of
+// a multisite network, reading the file once. TablePrefix is ignored.
+func LoadDumpSites(args LoadDumpArgs) (sites []DumpSite, err error) {
+	var dump *sqlDump
+	var meta *metaRows
+	var site *Site
+	var prefixes []string
+
+	args.TablePrefix = ""
+	dump, meta, err = readDump(args)
+	if err != nil {
+		goto end
+	}
+	prefixes = prefixCandidates(dump)
+	if len(prefixes) == 0 {
+		err = NewErr(ErrNoTablePrefix, args.Filepath.ErrKV())
+		goto end
+	}
+	for _, prefix := range prefixes {
+		site, err = siteFromDump(dump, prefix, meta)
+		if err != nil {
+			err = WithErr(err, "prefix", prefix, args.Filepath.ErrKV())
+			goto end
+		}
+		sites = append(sites, DumpSite{Prefix: prefix, Site: site})
+	}
+end:
+	return sites, err
+}
+
+// readDump parses a dump, keeping the tables of args.TablePrefix, or of
+// every prefix when it is empty.
+func readDump(args LoadDumpArgs) (dump *sqlDump, meta *metaRows, err error) {
+	var f *os.File
+	var r io.Reader
+	var info os.FileInfo
+	var chunk int64
+
+	f, err = args.Filepath.Open()
+	if err != nil {
+		err = NewErr(ErrReadingDump, args.Filepath.ErrKV(), err)
+		goto end
+	}
+	defer closeDump(f, args.Filepath, &err)
+	r, err = dumpReader(f)
+	if err != nil {
+		err = NewErr(ErrReadingDump, args.Filepath.ErrKV(), err)
+		goto end
+	}
+	chunk = args.ReadBuffer
+	if chunk < 0 {
+		info, err = f.Stat()
+		if err != nil {
+			err = NewErr(ErrReadingDump, args.Filepath.ErrKV(), err)
+			goto end
+		}
+		chunk = info.Size() + 1
+	}
+	meta = newMetaRows()
+	dump, err = parseSQLDumpFrom(sqlDumpArgs{
+		Reader: r,
+		Chunk:  int(chunk),
+		Want:   wantTables(args.TablePrefix),
+		Keep:   meta.keep,
+	})
+	if err != nil {
+		err = WithErr(err, args.Filepath.ErrKV())
+	}
+end:
+	return dump, meta, err
 }
 
 // metaRow is one postmeta row, stored compactly: a postmeta table can hold
@@ -231,6 +289,22 @@ func isWPTable(name string) (ok bool) {
 // detectPrefix finds the prefix P for which both Pposts and Poptions exist.
 func detectPrefix(dump *sqlDump) (prefix string, err error) {
 	var candidates []string
+
+	candidates = prefixCandidates(dump)
+	switch len(candidates) {
+	case 0:
+		err = NewErr(ErrNoTablePrefix)
+	case 1:
+		prefix = candidates[0]
+	default:
+		err = NewErr(ErrManyTablePrefixes, "prefixes", strings.Join(candidates, ", "))
+	}
+	return prefix, err
+}
+
+// prefixCandidates are the prefixes that have both a posts and an options
+// table, sorted.
+func prefixCandidates(dump *sqlDump) (candidates []string) {
 	var p string
 
 	for _, name := range dump.created {
@@ -244,15 +318,7 @@ func detectPrefix(dump *sqlDump) (prefix string, err error) {
 		candidates = append(candidates, p)
 	}
 	sort.Strings(candidates)
-	switch len(candidates) {
-	case 0:
-		err = NewErr(ErrNoTablePrefix)
-	case 1:
-		prefix = candidates[0]
-	default:
-		err = NewErr(ErrManyTablePrefixes, "prefixes", strings.Join(candidates, ", "))
-	}
-	return prefix, err
+	return candidates
 }
 
 // siteFromDump builds a Site from the dump's tables with the given prefix.
@@ -507,6 +573,30 @@ func addDumpAuthors(site *Site, t *sqlTable) {
 			site.AuthorNames[id] = row["display_name"]
 		}
 	}
+}
+
+// gzipMagic starts every gzip file.
+var gzipMagic = []byte{0x1f, 0x8b}
+
+// dumpReader reads f, decompressing it when it is gzip, whatever its name.
+func dumpReader(f io.Reader) (r io.Reader, err error) {
+	var br *bufio.Reader
+	var head []byte
+
+	br = bufio.NewReader(f)
+	r = br
+	head, err = br.Peek(len(gzipMagic))
+	if err != nil {
+		// A file shorter than the magic number is not gzip.
+		err = nil
+		goto end
+	}
+	if !bytes.Equal(head, gzipMagic) {
+		goto end
+	}
+	r, err = gzip.NewReader(br)
+end:
+	return r, err
 }
 
 // closeDump closes a dump file, reporting a failure only when nothing else

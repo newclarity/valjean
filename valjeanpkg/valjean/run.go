@@ -262,7 +262,19 @@ func Convert(args ConvertArgs) (err error) {
 		args.Writer.Printf("added a permalinks rule to %s\n", plan.Permalinks.ConfigFile)
 	}
 end:
+	err = EndWithConflicts(args.Writer, plan, err)
 	return err
+}
+
+// EndWithConflicts reports a plan's URL conflicts last, whatever err is.
+func EndWithConflicts(w cliutil.Writer, plan *migrate.Plan, err error) (out error) {
+	out = err
+	if plan == nil {
+		goto end
+	}
+	out = CombineErrs([]error{err, ReportURLConflicts(w, plan)})
+end:
+	return out
 }
 
 // InitArgs is what Init needs.
@@ -290,7 +302,14 @@ func Init(args InitArgs) (err error) {
 		err = NewErr(ErrInvalidPath, "path", args.OutDir, err)
 		goto end
 	}
-	files, err = migrate.Starters(migrate.StarterArgs{Sources: fps, OutDir: outDir, TablePrefix: args.TablePrefix})
+	files, err = migrate.Starters(migrate.StarterArgs{
+		Sources:     fps,
+		OutDir:      outDir,
+		TablePrefix: args.TablePrefix,
+		Warn: func(format string, a ...any) {
+			args.Writer.Printf("warning: %s\n", fmt.Sprintf(format, a...))
+		},
+	})
 	if err != nil {
 		goto end
 	}
@@ -322,8 +341,21 @@ func Init(args InitArgs) (err error) {
 	if len(files) > 0 && !args.Options.DryRun() {
 		args.Writer.Printf("Edit the file(s) above, then run: %s check %s\n", ExeName, siteFileNames(files))
 	}
+	if len(files) > 1 && !args.Options.DryRun() {
+		printConvertCommands(args.Writer, files)
+	}
 end:
 	return err
+}
+
+// printConvertCommands shows how to convert each site into a Hugo site of
+// its own; listing several site files in one convert merges them instead.
+func printConvertCommands(w cliutil.Writer, files []*migrate.StarterFile) {
+	w.Printf("To convert each site into its own Hugo site:\n")
+	for _, f := range files {
+		w.Printf("  %s convert --site %s %s\n", ExeName, f.Key, f.Filepath.Base())
+	}
+	w.Printf("To merge sites into one Hugo site, list their files in one convert.\n")
 }
 
 func siteFileNames(files []*migrate.StarterFile) (names string) {

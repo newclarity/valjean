@@ -75,7 +75,7 @@ valjean convert example.com.yaml
 
 ### Why a database dump?
 
-WXR exports are often incomplete. On real sites they can miss posts, attachments and metadata. A mysqldump (or phpMyAdmin SQL export) is the whole database. Give both when you can: the dump is the source of truth, and the WXR fills in anything the dump lacks. When one dump holds several WordPress installs, Valjean asks for `--table-prefix` (or `sources.table_prefix` in the site file).
+WXR exports are often incomplete. On real sites they can miss posts, attachments and metadata. A mysqldump (or phpMyAdmin SQL export) is the whole database. Give both when you can: the dump is the source of truth, and the WXR fills in anything the dump lacks. A dump may be gzip-compressed, whatever its name. When one dump holds several WordPress sites, such as a multisite network or two installs sharing a database, `init` writes a site file for each, named after its domain, and prints the `convert` command for each. To merge some of them into one Hugo site, list their site files in one `convert`.
 
 ## Content
 
@@ -92,9 +92,10 @@ WXR exports are often incomplete. On real sites they can miss posts, attachments
 
 | Command | What it does |
 |---|---|
-| `valjean init <export.xml\|dump.sql>...` | Writes a site file for each WordPress site in the sources. Files for the same site are grouped by their home URL. `--dir` picks where the files go, and `--table-prefix` picks the install in a shared dump. |
+| `valjean init <export.xml\|dump.sql>...` | Writes a site file for each WordPress site in the sources. Files for the same site are grouped by their home URL, and a dump holding several sites gets a file for each. `--dir` picks where the files go, and `--table-prefix` picks one site of such a dump. |
 | `valjean check <site.yaml>...` | Plans and reports, writing nothing, including the [URL coverage](#url-coverage) summary and every old URL nothing answers. `-v 2` also lists each renamed slug, missing media file and covered URL. |
 | `valjean convert <site.yaml>...` | Writes the Hugo site. `--throttle 2s` sets the pause between media downloads. `--dry-run` behaves like `check`. |
+| `valjean conflicts apply <site.yaml>...` | Copies your choices from the site's `.url-conflicts.json` into the site file, then removes it. See [Posts with the same URL](#posts-with-the-same-url). |
 | `valjean redirects build [<site.yaml>...]` | Writes a list of exact redirects for every old URL, resolved against the site Hugo built. See [Redirect list](#redirect-list). |
 | `valjean redirects check [<site.yaml>...]` | Fails when that list is out of date, and prints nothing when it isn't. |
 | `valjean redirects replay --urls <file.tsv> [<site.yaml>...]` | Fails when any old URL in a file doesn't land where the file says. |
@@ -161,7 +162,7 @@ slugs:
                              # is the title with its dashes squeezed out (old
                              # blog imports); the old URL stays as an alias
 
-items:                       # exceptions, by WordPress path
+items:                       # exceptions, by WordPress path or post ID
   - path: /about/
     action: draft            # or skip, or redirect (with to:)
   - path: /sample-page/
@@ -173,6 +174,8 @@ items:                       # exceptions, by WordPress path
       categories: {add: [news], remove: [uncategorized]}   # also set: [...]
     front_matter:
       featured: true
+  - id: 42                   # by ID, when two posts had the same path
+    url: /hello-2/
 
 redirects:                   # redirects from outside WordPress
   exact:
@@ -290,6 +293,12 @@ Structures using `%post_id%`, `%category%`, `%author%` or a time of day have no 
 | Reports | `.valjean/url-coverage.tsv`, `.valjean/missing-media.tsv`, `.valjean/renamed-slugs.tsv`, `.valjean/unknown-shortcodes.tsv`, `.valjean/meta-keys.tsv` |
 
 Front matter holds `title`, `date` (with the post's original UTC offset), `lastmod` (when the post was edited after it was published), `author` (see [Site file](#site-file)), `url` (the WordPress permalink, unless the [permalinks](#permalinks) rule gives the same URL), `description` and `summary` (the excerpt), `images` (the featured image), fields from `meta:`, one list per taxonomy, `aliases`, `draft`, and `wp_site`, `wp_id`, `wp_guid` (the ID WordPress's feed gave the post), `wp_type` and `wp_comments` (the approved comment count). Fields from an item's `front_matter` are added after these, and config's `front_matter` settings apply last.
+
+### Posts with the same URL
+
+WordPress sometimes let two posts have the same URL, such as a page and a post with the same slug, or two copies left by a repeated import. It showed only one of them. Valjean settles these the same way, without stopping: a page keeps the URL over a post, otherwise the newest post keeps it, the other moves to a URL ending in `-2`, and exact copies are left out.
+
+`check` and `convert` end with a framed `!! ATTENTION` notice listing each one, and write them to `<site>.url-conflicts.json` beside the site file. To change any of them, edit its `title`, `url` or `action` (`"skip"` leaves it out) and run `valjean conflicts apply <site>.yaml`. That adds an item picked by post ID to the site file for each, so the notice goes away. A `url:` you set yourself that clashes with another post stops `check`, as before.
 
 ### Garbled characters
 

@@ -53,6 +53,7 @@ func (c *CheckCmd) Handle(args cliutil.HandleArgs) (err error) {
 	if plan.HasFatal() {
 		err = valjean.NewErr(migrate.ErrPlanHasProblems)
 	}
+	err = valjean.EndWithConflicts(args.Writer, plan, err)
 end:
 	return err
 }

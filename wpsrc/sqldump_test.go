@@ -34,6 +34,15 @@ func TestParseSQLDump(t *testing.T) {
 			rows:    [][]sqlValue{{{Text: "1"}, {Text: "home"}, {Text: "http://example.test"}}},
 		},
 		{
+			name: "CREATE TABLE on one line, and VALUES( with no space",
+			sql: "CREATE TABLE `wp_options` (  `option_id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,  `option_name` varchar(64) NOT NULL DEFAULT '',  `option_value` longtext NOT NULL,  PRIMARY KEY (`option_id`),  UNIQUE KEY `option_name` (`option_name`)) ENGINE=MyISAM DEFAULT CHARSET=utf8;\n" +
+				"CREATE TABLE `wp_links` (  `link_id` bigint(20)) ENGINE=MyISAM;\n" +
+				"INSERT INTO `wp_options` VALUES('1', 'home', 'http://example.test');\n",
+			table:   "wp_options",
+			columns: []string{"option_id", "option_name", "option_value"},
+			rows:    [][]sqlValue{{{Text: "1"}, {Text: "home"}, {Text: "http://example.test"}}},
+		},
+		{
 			name:    "phpMyAdmin column list over several lines",
 			sql:     "INSERT INTO `wp_options` (`option_id`, `option_name`) VALUES\n(1, 'home'),\n(2, 'siteurl');\n",
 			table:   "wp_options",

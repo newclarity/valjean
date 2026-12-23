@@ -16,7 +16,7 @@ import (
 
 // CommandNames are the top-level commands of the public valjean, which no
 // extension can use.
-var CommandNames = []string{"init", "check", "convert", "redirects", "services", "plugin", "help"}
+var CommandNames = []string{"init", "check", "convert", "conflicts", "redirects", "services", "plugin", "help"}
 
 // NewExtensions finds the extensions this run can use. reserved adds to
 // CommandNames.

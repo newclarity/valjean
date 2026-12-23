@@ -27,5 +27,12 @@ var (
 )
 
 var (
+	ErrWritingConflicts = errors.New("writing the URL conflicts file")
+	ErrReadingConflicts = errors.New("reading the URL conflicts file; valjean check writes it")
+	ErrConflictsInvalid = errors.New("the URL conflicts file's choices make the site file invalid")
+	ErrNotSiteFile      = errors.New("not a site file: its top level is not a mapping")
+)
+
+var (
 	ErrAuthorName = errors.New("an author needs a name; pass --name")
 )

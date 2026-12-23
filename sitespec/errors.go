@@ -17,7 +17,7 @@ var (
 	ErrInvalidTermTarget   = errors.New("invalid term target; use slug or taxonomy:slug")
 	ErrInvalidAction       = errors.New("invalid item action; use skip, draft or redirect")
 	ErrRedirectNeedsTo     = errors.New("redirect action needs to")
-	ErrItemNeedsPath       = errors.New("item needs a path")
+	ErrItemNeedsPath       = errors.New("item needs a path or an id")
 	ErrEmptyItem           = errors.New("item changes nothing")
 	ErrInvalidRule         = errors.New("invalid redirect rule")
 	ErrInvalidRedirectFile = errors.New("redirect file needs a path")

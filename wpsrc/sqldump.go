@@ -246,6 +246,14 @@ func (p *sqlDumpParser) parseCreate() {
 	}
 	name = identAfter(line, 0)
 	t = p.table(name)
+	if bytes.HasSuffix(bytes.TrimSpace(line), []byte(";")) {
+		// The whole statement is on one line, as BackupBuddy writes it.
+		if t != nil {
+			t.Columns = inlineColumns(line)
+		}
+		p.skipLine()
+		goto end
+	}
 	p.skipLine()
 	for p.ensure(1) {
 		line = p.restOfLine()
@@ -259,6 +267,49 @@ func (p *sqlDumpParser) parseCreate() {
 		}
 		p.skipLine()
 	}
+end:
+	return
+}
+
+// inlineColumns returns the column names of a CREATE TABLE statement written
+// on one line: the definitions between its outer parentheses that start with
+// a quoted identifier. Key and constraint definitions do not.
+func inlineColumns(line []byte) (cols []string) {
+	var open, depth, start int
+	var quote byte
+	var def []byte
+
+	open = bytes.IndexByte(line, '(')
+	if open < 0 {
+		goto end
+	}
+	start = open + 1
+	for i := start; i < len(line); i++ {
+		c := line[i]
+		switch {
+		case quote != 0:
+			if c == quote {
+				quote = 0
+			}
+		case c == '`' || c == '"' || c == '\'':
+			quote = c
+		case c == '(':
+			depth++
+		case c == ')' && depth > 0:
+			depth--
+		case c == ',' && depth == 0, c == ')':
+			def = bytes.TrimSpace(line[start:i])
+			if len(def) > 0 && (def[0] == '`' || def[0] == '"') {
+				cols = append(cols, identAfter(def, 0))
+			}
+			start = i + 1
+			if c == ')' {
+				goto end
+			}
+		}
+	}
+end:
+	return cols
 }
 
 // parseInsert reads one INSERT or REPLACE statement through its final ';'.

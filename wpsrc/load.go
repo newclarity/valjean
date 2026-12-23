@@ -11,6 +11,9 @@ type LoadArgs struct {
 	TablePrefix string
 	// ReadBuffer is passed to LoadDump.
 	ReadBuffer int64
+	// DumpSite, when set, is the site already read from Dump with
+	// TablePrefix, so the dump is not read again.
+	DumpSite *Site
 }
 
 // LoadResult is a loaded site and what loading found out about its sources.
@@ -41,7 +44,10 @@ func Load(args LoadArgs) (result *LoadResult, err error) {
 			goto end
 		}
 	}
-	if args.Dump != "" {
+	if args.DumpSite != nil {
+		dump, result.TablePrefix = args.DumpSite, args.TablePrefix
+	}
+	if args.Dump != "" && dump == nil {
 		dump, result.TablePrefix, err = LoadDump(LoadDumpArgs{
 			Filepath:    args.Dump,
 			TablePrefix: args.TablePrefix,

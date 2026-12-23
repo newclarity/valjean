@@ -57,7 +57,10 @@ type Plan struct {
 	UnknownExtensions []string
 	// MetaKeys are the postmeta keys on converted posts, most used first.
 	MetaKeys []*metaKey
-	Problems []Problem
+	// URLConflicts are the posts that had the same URL as another post of
+	// their site, and what the plan did about each.
+	URLConflicts []URLConflict
+	Problems     []Problem
 
 	// httpClient, when set, replaces the media download client (for tests).
 	httpClient *http.Client
@@ -145,6 +148,8 @@ type planned struct {
 	path   string
 	draft  bool
 	alias  []string
+	// lost is set when another post kept wpPath, which then never led here.
+	lost bool
 }
 
 // planner builds a Plan.
@@ -338,7 +343,7 @@ func (p *planner) planPost(sp *SitePlan, post *wpsrc.Post) {
 	key = sp.Spec.Key
 	e = &planned{site: sp, post: post}
 	e.wpPath = p.wpPath(sp.Source.Site, post)
-	e.item = sp.Spec.Item(e.wpPath)
+	e.item = sp.Spec.Item(post.ID, e.wpPath)
 	e.path = e.wpPath
 	if e.item != nil {
 		switch e.item.Action {
@@ -367,13 +372,16 @@ func (p *planner) planPost(sp *SitePlan, post *wpsrc.Post) {
 		goto end
 	}
 	prev, taken = p.byPath[pathKey(e.path)]
-	if taken {
-		p.fatal(key, e.path, "both %s/%d and %s/%d would be at this path; give one an item with url: or action: skip",
+	if taken && !canSettle(prev, e) {
+		p.fatal(key, e.path, "both %s/%d and %s/%d would be at this path; give one an item with id: and url:, or action: skip",
 			prev.site.Spec.Key, prev.post.ID, key, post.ID)
 		goto end
 	}
+	if taken && !p.settleConflict(prev, e) {
+		goto end
+	}
 	p.byPath[pathKey(e.path)] = e
-	if e.path != e.wpPath {
+	if e.path != e.wpPath && !e.lost {
 		e.alias = append(e.alias, e.wpPath)
 		p.linkMap[pathKey(e.wpPath)] = e.path
 	}

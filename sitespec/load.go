@@ -23,7 +23,6 @@ var fieldRE = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_-]*$`)
 // Load reads, defaults and validates one site file.
 func Load(fp dt.Filepath) (spec *Spec, err error) {
 	var data []byte
-	var dec *yaml.Decoder
 
 	// Paths in the file are relative to it, so remember where it is.
 	fp, err = fp.Abs()
@@ -36,6 +35,16 @@ func Load(fp dt.Filepath) (spec *Spec, err error) {
 		err = NewErr(ErrReadingSiteFile, fp.ErrKV(), err)
 		goto end
 	}
+	spec, err = Parse(data, fp)
+end:
+	return spec, err
+}
+
+// Parse decodes, defaults and validates the text of a site file read from
+// fp, an absolute path.
+func Parse(data []byte, fp dt.Filepath) (spec *Spec, err error) {
+	var dec *yaml.Decoder
+
 	spec = &Spec{}
 	dec = yaml.NewDecoder(bytes.NewReader(data))
 	dec.KnownFields(true)
@@ -166,7 +175,7 @@ func validateItem(it *Item) (errs []error) {
 	if it.Action == ImportAction && it.URL == "" && len(it.Terms) == 0 && len(it.FrontMatter) == 0 {
 		errs = append(errs, NewErr(ErrEmptyItem, "path", it.Path))
 	}
-	if it.Path == "" {
+	if it.Path == "" && it.ID == 0 {
 		errs = append(errs, NewErr(ErrItemNeedsPath))
 	}
 	return errs

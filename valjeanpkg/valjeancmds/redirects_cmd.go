@@ -21,7 +21,7 @@ func NewRedirectsCmd() cliutil.Command {
 		Name:        "redirects",
 		Usage:       "redirects <build|check|replay>",
 		Description: "Build and test a list of 301 redirects for the old URLs, from the site Hugo built",
-		Order:       4,
+		Order:       5,
 	})
 	return c
 }

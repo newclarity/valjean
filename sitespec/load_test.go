@@ -38,7 +38,7 @@ func TestLoadFixture(t *testing.T) {
 	if got, ok := cat.Terms["uncategorized"]; !ok || len(got) != 0 {
 		t.Errorf("uncategorized should map to nothing, got %v (present %v)", got, ok)
 	}
-	if spec.Item("/2021/dump-only") == nil {
+	if spec.Item(0, "/2021/dump-only") == nil {
 		t.Errorf("Item() did not find the item by a path without its trailing slash")
 	}
 	fp, err := spec.Path("db.sql")

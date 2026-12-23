@@ -1,6 +1,8 @@
 package wpsrc
 
 import (
+	"bytes"
+	"compress/gzip"
 	"errors"
 	"os"
 	"path/filepath"
@@ -25,6 +27,34 @@ func TestLoadDumpDetectsPrefix(t *testing.T) {
 	// The fixture's revision (ID 11) is dropped as it is read.
 	if len(site.Posts) != 7 || site.Posts[11] != nil {
 		t.Errorf("posts = %d (revision kept: %v), want 7", len(site.Posts), site.Posts[11] != nil)
+	}
+}
+
+// TestLoadDumpGzip reads a gzip-compressed copy of the fixture, named .sql
+// as some backup tools name them.
+func TestLoadDumpGzip(t *testing.T) {
+	plain, err := os.ReadFile(string(fixtureDir + "db.sql"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var buf bytes.Buffer
+	zw := gzip.NewWriter(&buf)
+	if _, err = zw.Write(plain); err != nil {
+		t.Fatal(err)
+	}
+	if err = zw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	fp := filepath.Join(t.TempDir(), "db.sql")
+	if err = os.WriteFile(fp, buf.Bytes(), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	site, prefix, err := LoadDump(LoadDumpArgs{Filepath: dt.Filepath(fp)})
+	if err != nil {
+		t.Fatalf("LoadDump() error = %v", err)
+	}
+	if prefix != "wp_" || len(site.Posts) != 7 {
+		t.Errorf("prefix = %q, posts = %d; want wp_ and 7", prefix, len(site.Posts))
 	}
 }
 

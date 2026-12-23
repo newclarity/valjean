@@ -83,6 +83,10 @@
       "description": "Item is an exception for one post or page, found by its WordPress path.",
       "type": "object",
       "properties": {
+        "id": {
+          "description": "ID is the item's WordPress post ID. It picks the item when two posts had the same URL path; otherwise Path does.",
+          "type": "integer"
+        },
         "path": {
           "description": "Path is the item's WordPress URL path, such as /2010/hello-world/.",
           "type": "string"
@@ -111,10 +115,7 @@
           "type": "object",
           "additionalProperties": {}
         }
-      },
-      "required": [
-        "path"
-      ]
+      }
     },
     "RedirectFile": {
       "description": "RedirectFile is a TSV file whose header row names its columns.",
