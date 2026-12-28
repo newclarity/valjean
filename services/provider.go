@@ -17,7 +17,7 @@ type Provider interface {
 	// Capabilities says what the provider can do, and how much of it.
 	Capabilities() Capabilities
 	// Want turns the config into resources as this provider stores them, in
-	// the order to create them. It calls no one.
+	// the order to create them. It comes after Live, and calls no one.
 	Want(cfg *Config) ([]Resource, error)
 	// Live reads every resource of the kinds the config uses. That includes
 	// those the config doesn't name, since they count toward limits.

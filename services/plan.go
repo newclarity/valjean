@@ -26,6 +26,9 @@ type Resource struct {
 	// a rule's ref.
 	Key         string
 	Description string
+	// Host is the one host a rule is for. It is "" for a rule that is for every
+	// host of the domain, and for a list.
+	Host string
 	// Fields holds the settings to compare. A wanted resource names only the
 	// ones the config sets, so a live one may have more.
 	Fields map[string]string
@@ -135,11 +138,11 @@ func MakePlan(ctx context.Context, cfg *Config, p Provider) (plan *Plan, err err
 	if err != nil {
 		goto end
 	}
-	want, err = p.Want(cfg)
+	live, err = p.Live(ctx, cfg)
 	if err != nil {
 		goto end
 	}
-	live, err = p.Live(ctx, cfg)
+	want, err = p.Want(cfg)
 	if err != nil {
 		goto end
 	}
@@ -186,6 +189,10 @@ func (p *Plan) compare(want, live []Resource, removed []string) error {
 
 	for _, w := range want {
 		at = slices.IndexFunc(live, func(l Resource) bool { return l.Kind == w.Kind && l.Key == w.Key })
+		if at >= 0 && w.Host != live[at].Host {
+			errs = append(errs, NewErr(ErrOtherSite, "ref", w.Key, "live_rule", live[at].Description))
+			continue
+		}
 		if at >= 0 {
 			c = Change{
 				Action: Update,
@@ -214,7 +221,7 @@ func (p *Plan) compare(want, live []Resource, removed []string) error {
 // twin reports whether a live rule is the wanted one under another ref, as
 // when it was made by hand. Adding the wanted one would then make a duplicate.
 func twin(want, live Resource) bool {
-	return want.Kind == live.Kind && want.Kind != RedirectList &&
+	return want.Kind == live.Kind && want.Kind != RedirectList && want.Host == live.Host &&
 		(want.Description != "" && want.Description == live.Description || len(diff(want.Fields, live.Fields, false)) == 0)
 }
 

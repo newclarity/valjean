@@ -380,3 +380,56 @@ func TestSettings(t *testing.T) {
 		}
 	}
 }
+
+func TestSubdomain(t *testing.T) {
+	s := cloudflaretest.New(t, "example.com")
+	blog := testConfig()
+	blog.Domain = "blog.example.com"
+	apply(t, s, blog)
+
+	source := s.List("example_old_urls").Items[0]["source_url"]
+	if source != "blog.example.com/a" {
+		t.Errorf("source = %v, want it on the subdomain", source)
+	}
+	for ref, want := range map[string]string{
+		"old-cars":  `(http.host eq "blog.example.com" and http.request.uri.path wildcard r"/cars/*")`,
+		"old-feeds": `(http.host eq "blog.example.com" and ((http.request.uri.path wildcard r"*/feed" or http.request.uri.path wildcard r"*/feed/*" or http.request.uri.path wildcard r"/comments/feed*") and not http.request.uri.path in {"/feed" "/feed/"}))`,
+	} {
+		got := s.Rule(cloudflaretest.SinglePhase, ref)["expression"]
+		if got != want {
+			t.Errorf("%s = %v, want %s", ref, got, want)
+		}
+	}
+
+	// Neither another subdomain nor the domain itself may take over the
+	// blog's rules, but each can have the same ones under its own refs.
+	for i, domain := range []string{"store.example.com", "example.com"} {
+		cfg := testConfig()
+		cfg.Domain = domain
+		cfg.BulkRedirects.List = "other_" + strings.Repeat("x", i+1)
+		cfg.BulkRedirects.Ref = cfg.BulkRedirects.List
+		_, err := services.MakePlan(t.Context(), cfg, newProvider(t, s))
+		if !errors.Is(err, services.ErrOtherSite) || !strings.Contains(err.Error(), "ref=old-cars") {
+			t.Errorf("%s: err = %v, want ErrOtherSite naming the ref", domain, err)
+		}
+		for j := range cfg.WildcardRedirects {
+			cfg.WildcardRedirects[j].Ref += "-" + cfg.BulkRedirects.List
+		}
+		apply(t, s, cfg)
+	}
+	plan, _ := makePlan(t, s, blog)
+	if len(plan.Changes) != 0 {
+		t.Errorf("the other sites changed the blog's redirects: %v", changes(plan))
+	}
+}
+
+func TestSubdomainWithItsOwnZone(t *testing.T) {
+	s := cloudflaretest.New(t, "blog.example.com")
+	cfg := testConfig()
+	cfg.Domain = "blog.example.com"
+	apply(t, s, cfg)
+	got := s.Rule(cloudflaretest.SinglePhase, "old-cars")["expression"]
+	if got != `http.request.uri.path wildcard r"/cars/*"` {
+		t.Errorf("expression = %v, want no host in it", got)
+	}
+}

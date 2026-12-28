@@ -19,6 +19,7 @@ const (
 	redirectAction = "redirect"
 	pathField      = "http.request.uri.path"
 	fullURIField   = "http.request.full_uri"
+	hostField      = "http.host"
 )
 
 // The settings of a rule that are compared.
@@ -92,29 +93,50 @@ func wantListRule(cfg *services.Config) services.Resource {
 	}
 }
 
-func wantSingle(cfg *services.Config, w services.WildcardRedirect) services.Resource {
-	var target, expr string
+// wantSingle is a Single Redirect, for one host only unless host is "".
+func wantSingle(cfg *services.Config, w services.WildcardRedirect, host string) services.Resource {
+	var target, expr, match string
 
 	target = cfg.URL(w.Target)
 	if w.SameHost {
 		target = ""
 		expr = `concat("https://", http.host, "` + w.Target + `")`
 	}
+	match = matchExpression(w.Path, w.Except)
+	if host != "" {
+		match = hostPrefix + host + `" and ` + match + ")"
+	}
 	return services.Resource{
 		Kind:        services.WildcardRule,
+		Host:        host,
 		Key:         w.Ref,
 		Description: w.Description,
 		Fields: map[string]string{
 			fieldAction:      redirectAction,
 			fieldEnabled:     "true",
 			fieldDescription: w.Description,
-			fieldExpression:  matchExpression(w.Path, w.Except),
+			fieldExpression:  match,
 			fieldStatus:      strconv.Itoa(http.StatusMovedPermanently),
 			fieldTarget:      target,
 			fieldTargetExpr:  expr,
 			fieldKeepQuery:   "false",
 		},
 	}
+}
+
+// hostPrefix starts the expression of a rule for one host.
+const hostPrefix = "(" + hostField + ` eq "`
+
+// hostOf returns the one host a rule made by wantSingle is for, or "".
+func hostOf(expression string) (host string) {
+	var rest string
+	var ok bool
+
+	rest, ok = strings.CutPrefix(expression, hostPrefix)
+	if ok {
+		host, _, _ = strings.Cut(rest, `"`)
+	}
+	return host
 }
 
 // matchExpression matches any of the patterns except the given paths. Its
@@ -182,6 +204,7 @@ func (r rule) resource(kind services.Kind) (res services.Resource) {
 		Key:         r.Ref,
 		Description: r.Description,
 		ID:          r.ID,
+		Host:        hostOf(r.Expression),
 		Fields: map[string]string{
 			fieldAction:      r.Action,
 			fieldEnabled:     strconv.FormatBool(r.Enabled == nil || *r.Enabled),

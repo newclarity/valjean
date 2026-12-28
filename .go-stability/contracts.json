@@ -423,6 +423,7 @@
       "members": {
         " %s=%v": "inherit",
         "a redirect doesn't work on the live site": "inherit",
+        "another site on the same domain has a rule with this ref; use a different ref in the services config": "inherit",
         "applying a change": "inherit",
         "error from different doterr package": "inherit",
         "error in wrong position": "inherit",

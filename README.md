@@ -399,7 +399,7 @@ Describe the site in a JSON file, here `services.json`:
 
 | Key | What it does |
 |---|---|
-| `domain` | The site's main domain, without `www`. |
+| `domain` | The site's main domain, without `www`. It can be a subdomain, such as `blog.example.com`; see [below](#several-sites-on-one-domain). |
 | `settings_dir` | A folder in `~/.config` that holds your API token. Not needed when the token is in the environment. |
 | `bulk_redirects` | Exact redirects: a Bulk Redirect list and the rule that turns it on. `file` is what `redirects build` wrote, relative to the config. `list` names the list at Cloudflare. `ref` identifies the rule (default: the list's name). |
 | `wildcard_redirects` | Single Redirects. `ref` identifies each one. `path` is one pattern or several, where `*` is any characters. `except` holds exact paths to leave alone. `same_host` keeps the host name the visitor used, instead of `domain`. |
@@ -432,6 +432,14 @@ valjean services apply services.json
 - **Dropping a wildcard redirect from the config leaves it live.** Put its ref in `remove_redirects` to take it down.
 - **A rule you made by hand has a ref Cloudflare chose.** If the config describes the same rule under another ref, `plan` fails and gives the live ref to use, instead of adding a duplicate.
 - **Order isn't compared.** Cloudflare runs Single Redirects before Bulk Redirects, and the first match wins. New rules go after the ones already there.
+
+#### Several sites on one domain
+
+For a site at `blog.example.com`, Valjean uses the `example.com` domain in your Cloudflare account, unless the subdomain was added on its own. Its wildcard redirects apply to `blog.example.com` only.
+
+Give each site its own `list` name, and its own `ref` for each wildcard redirect. `plan` fails when a wildcard redirect's `ref` belongs to another site. It can't tell whose a list is, so two sites that name the same list replace each other's redirects.
+
+A site at `example.com` itself is different: its wildcard redirects apply to every subdomain with an orange cloud, too.
 
 ### Hugo settings the output needs
 

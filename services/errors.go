@@ -16,6 +16,7 @@ var (
 var (
 	ErrUnsupported  = errors.New("the provider can't do something the services config asks for")
 	ErrOtherRef     = errors.New("the same rule is live under another ref; use the live ref in the services config")
+	ErrOtherSite    = errors.New("another site on the same domain has a rule with this ref; use a different ref in the services config")
 	ErrPassesLimit  = errors.New("the change would pass a limit of the provider")
 	ErrDiffers      = errors.New("what is live differs from the services config")
 	ErrApplying     = errors.New("applying a change")

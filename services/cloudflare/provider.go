@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"strings"
 	"time"
 
 	"github.com/newclarity/valjean/services"
@@ -67,7 +68,9 @@ type Provider struct {
 
 // zone is a domain at Cloudflare.
 type zone struct {
-	ID      string `json:"id"`
+	ID string `json:"id"`
+	// Name is the zone's domain, which a site on a subdomain doesn't share.
+	Name    string `json:"-"`
 	Account struct {
 		ID string `json:"id"`
 	} `json:"account"`
@@ -116,8 +119,16 @@ func (p *Provider) Capabilities() services.Capabilities {
 
 var reListName = regexp.MustCompile(`^[A-Za-z0-9_]{1,50}$`)
 
-// Want turns the config into a list, its rule and Single Redirects.
+// Want turns the config into a list, its rule and Single Redirects. A zone's
+// Single Redirects run for all its hosts, so those of a site on a subdomain are
+// limited to its own.
 func (p *Provider) Want(cfg *services.Config) (want []services.Resource, err error) {
+	var host string
+
+	if p.zone.Name == "" {
+		err = NewErr(ErrNotRead)
+		goto end
+	}
 	if cfg.BulkRedirects != nil {
 		if !reListName.MatchString(cfg.BulkRedirects.List) {
 			err = NewErr(ErrInvalidListName, "key", "bulk_redirects.list", "value", cfg.BulkRedirects.List)
@@ -125,8 +136,11 @@ func (p *Provider) Want(cfg *services.Config) (want []services.Resource, err err
 		}
 		want = append(want, wantList(cfg), wantListRule(cfg))
 	}
+	if cfg.Domain != p.zone.Name {
+		host = cfg.Domain
+	}
 	for _, w := range cfg.WildcardRedirects {
-		want = append(want, wantSingle(cfg, w))
+		want = append(want, wantSingle(cfg, w, host))
 	}
 end:
 	return want, err
@@ -161,11 +175,10 @@ end:
 	return live, err
 }
 
-// connect reads the token and finds the domain's zone and account.
+// connect reads the token and finds the domain's zone and account. The zone
+// of a site on a subdomain is usually that of a domain above it.
 func (p *Provider) connect(ctx context.Context, domain string) (err error) {
 	var creds credentials
-	var query url.Values
-	var zones []zone
 
 	creds, err = loadCredentials(p.settingsDir)
 	if err != nil {
@@ -174,9 +187,25 @@ func (p *Provider) connect(ctx context.Context, domain string) (err error) {
 	if p.api == nil {
 		p.api = &client{http: p.http, token: creds.token, wait: p.busyWait}
 	}
-	query = url.Values{"name": {domain}}
-	if creds.account != "" {
-		query.Set("account.id", creds.account)
+	for name := domain; strings.Contains(name, "."); _, name, _ = strings.Cut(name, ".") {
+		p.zone, err = p.findZone(ctx, name, creds.account)
+		if err != nil || p.zone.ID != "" {
+			goto end
+		}
+	}
+	err = NewErr(ErrNoZone, "domain", domain)
+end:
+	return err
+}
+
+// findZone returns the zone with a name, or an empty one when there is none.
+func (p *Provider) findZone(ctx context.Context, name, account string) (z zone, err error) {
+	var query url.Values
+	var zones []zone
+
+	query = url.Values{"name": {name}}
+	if account != "" {
+		query.Set("account.id", account)
 	}
 	zones, err = getAll[zone](ctx, p.api, "/zones", query)
 	if err != nil {
@@ -184,14 +213,14 @@ func (p *Provider) connect(ctx context.Context, domain string) (err error) {
 	}
 	switch len(zones) {
 	case 0:
-		err = NewErr(ErrNoZone, "domain", domain)
 	case 1:
-		p.zone = zones[0]
+		z = zones[0]
+		z.Name = name
 	default:
-		err = NewErr(ErrManyZones, "domain", domain)
+		err = NewErr(ErrManyZones, "domain", name)
 	}
 end:
-	return err
+	return z, err
 }
 
 // Apply makes one change.
