@@ -84,7 +84,7 @@ func loadServicesPlan(args ServicesArgs) (plan *servicesPlan, err error) {
 	var fp dt.Filepath
 
 	plan = &servicesPlan{}
-	fp, err = absFilepath(args.ConfigFile)
+	fp, err = AbsFilepath(args.ConfigFile)
 	if err != nil {
 		err = NewErr(ErrInvalidPath, "path", args.ConfigFile, err)
 		goto end

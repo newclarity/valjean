@@ -195,7 +195,7 @@ func loadRedirects(args RedirectsArgs) (src *redirectSources, err error) {
 	src = &redirectSources{hosts: map[string]string{}}
 	src.list = dt.FilepathJoin(siteDir, args.Config.Paths.RedirectList)
 	if args.List != "" {
-		src.list, err = absFilepath(args.List)
+		src.list, err = AbsFilepath(args.List)
 		if err != nil {
 			err = NewErr(ErrInvalidPath, "path", args.List, err)
 			goto end
@@ -332,7 +332,7 @@ func (src *redirectSources) readRequests(args ReplayArgs) (requests []oldurls.Re
 	var u *url.URL
 	var req oldurls.Request
 
-	fp, err = absFilepath(args.URLs)
+	fp, err = AbsFilepath(args.URLs)
 	if err != nil {
 		err = NewErr(ErrInvalidPath, "path", args.URLs, err)
 		goto end

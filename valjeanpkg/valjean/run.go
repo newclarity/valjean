@@ -92,7 +92,7 @@ func parseFilepaths(paths []string) (fps []dt.Filepath, err error) {
 	var fp dt.Filepath
 
 	for _, p := range paths {
-		fp, err = absFilepath(p)
+		fp, err = AbsFilepath(p)
 		if err != nil {
 			err = NewErr(ErrInvalidPath, "path", p, err)
 			goto end

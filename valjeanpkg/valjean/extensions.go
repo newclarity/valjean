@@ -58,7 +58,7 @@ func AddExtension(args ExtensionsArgs, file string, yes bool) (err error) {
 	var fp dt.Filepath
 	var c *exthost.Candidate
 
-	fp, err = absFilepath(file)
+	fp, err = AbsFilepath(file)
 	if err != nil {
 		err = NewErr(ErrInvalidPath, "path", file, err)
 		goto end
@@ -265,7 +265,7 @@ func GenerateAuthorKey(args ExtensionsArgs, file string) (err error) {
 	var fp dt.Filepath
 	var key exthost.AuthorKey
 
-	fp, err = absFilepath(file)
+	fp, err = AbsFilepath(file)
 	if err != nil {
 		err = NewErr(ErrInvalidPath, "path", file, err)
 		goto end
@@ -288,12 +288,12 @@ end:
 func SignExtension(args ExtensionsArgs, program, keyFile string) (err error) {
 	var fp, key, sig dt.Filepath
 
-	fp, err = absFilepath(program)
+	fp, err = AbsFilepath(program)
 	if err != nil {
 		err = NewErr(ErrInvalidPath, "path", program, err)
 		goto end
 	}
-	key, err = absFilepath(keyFile)
+	key, err = AbsFilepath(keyFile)
 	if err != nil {
 		err = NewErr(ErrInvalidPath, "path", keyFile, err)
 		goto end
