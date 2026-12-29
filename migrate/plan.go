@@ -41,6 +41,8 @@ type Plan struct {
 	Months    map[string]bool // "2006-01" of every converted post
 	// Permalinks is the plan for Hugo's permalinks setting.
 	Permalinks *HugoPermalinks
+	// Menus is the plan for Hugo's menus setting.
+	Menus *HugoMenus
 	// Coverage is every old URL and what it leads to, by site and path.
 	Coverage []OldURL
 	// OldURLs is every old URL there was, by site and path: what Coverage
@@ -53,6 +55,8 @@ type Plan struct {
 	Shortcodes []Shortcode
 	// Extended counts the shortcodes each extension converted or changed.
 	Extended map[string]int
+	// DroppedBlocks are the blocks that left nothing to convert, by page.
+	DroppedBlocks []DroppedBlock
 	// UnknownExtensions are the ones the config names that aren't installed.
 	UnknownExtensions []string
 	// MetaKeys are the postmeta keys on converted posts, most used first.
@@ -77,6 +81,8 @@ type SitePlan struct {
 	Comments   int
 	// Ignored counts published items of post types the site does not convert.
 	Ignored int
+	// IgnoredTypes counts them by post type.
+	IgnoredTypes map[string]int
 }
 
 // Page is one page bundle to write.
@@ -90,6 +96,9 @@ type Page struct {
 	// Branch is set for a page with pages inside its bundle (nested_pages):
 	// it is written as _index.md, a Hugo section.
 	Branch bool
+	// List is set for the home page and the page that listed the posts, which
+	// Hugo keeps in the content and posts folders' own _index.md.
+	List bool
 	// Featured is the URL path of the featured image, if any.
 	Featured    string
 	frontMatter *frontMatter
@@ -147,7 +156,10 @@ type planned struct {
 	wpPath string
 	path   string
 	draft  bool
-	alias  []string
+	// home and postsPage mark the pages written as _index.md.
+	home      bool
+	postsPage bool
+	alias     []string
 	// lost is set when another post kept wpPath, which then never led here.
 	lost bool
 }
@@ -168,6 +180,20 @@ type planner struct {
 	rules    []linkRule
 	pipeline ShortcodePipeline
 	ctx      context.Context
+
+	// theme, homeSite and the rest come from planHome.
+	theme    *blockTheme
+	homeSite *SitePlan
+	// homeID and postsPageID are the front page and posts page, or 0.
+	homeID      int
+	postsPageID int
+	// homeContent, when set, replaces the front page's own content.
+	homeContent *string
+	// madeHome is a home page made from a template alone.
+	madeHome *wpsrc.Post
+	menus    []menuSource
+	// used are the block theme's posts that were converted.
+	used map[*wpsrc.Post]bool
 }
 
 // linkRule is a redirect rule compiled the way the 404 script applies it:
@@ -201,6 +227,7 @@ func BuildPlan(args PlanArgs) (plan *Plan, err error) {
 		explicit: explicitNames(args.Specs),
 		pipeline: args.Shortcodes,
 		ctx:      args.Context,
+		used:     map[*wpsrc.Post]bool{},
 	}
 	if p.ctx == nil {
 		p.ctx = context.Background()
@@ -223,6 +250,10 @@ func BuildPlan(args PlanArgs) (plan *Plan, err error) {
 	p.mediaRE, err = newMediaMatcher(uploads)
 	if err != nil {
 		goto end
+	}
+	if len(plan.Sites) > 0 {
+		p.planHome(plan.Sites[0])
+		p.menus = p.findMenus(plan.Sites[0].Source.Site)
 	}
 	for _, sp := range plan.Sites {
 		p.planPaths(sp)
@@ -249,6 +280,13 @@ func BuildPlan(args PlanArgs) (plan *Plan, err error) {
 	}
 	p.redirectFeeds()
 	p.finish()
+	if p.homeSite != nil {
+		p.reportSharedParts()
+		err = p.planMenus()
+		if err != nil {
+			goto end
+		}
+	}
 	p.planShortlinks()
 	p.dropDraftIDs()
 	p.coverage()
@@ -271,7 +309,7 @@ func loadSite(spec *sitespec.Spec, readBuffer int64) (sp *SitePlan, err error) {
 	if err != nil {
 		goto end
 	}
-	sp = &SitePlan{Spec: spec}
+	sp = &SitePlan{Spec: spec, IgnoredTypes: map[string]int{}}
 	sp.Source, err = wpsrc.Load(args)
 	if err != nil {
 		err = WithErr(err, "site", spec.Key)
@@ -314,12 +352,27 @@ func (p *planner) planPaths(sp *SitePlan) {
 		case post.Type == wpsrc.AttachmentType:
 			p.planAttachment(sp, post)
 		case post.Status != wpsrc.PublishStatus:
+		case !sp.Spec.ConvertsType(post.Type) && p.used[post]:
 		case !sp.Spec.ConvertsType(post.Type):
 			sp.Ignored++
+			sp.IgnoredTypes[post.Type]++
 		default:
 			p.planPost(sp, post)
 		}
 	}
+	if sp == p.homeSite && p.madeHome != nil {
+		p.planMadeHome(sp)
+	}
+}
+
+// planMadeHome adds the home page made from the theme's front-page template,
+// for a site that had no page there.
+func (p *planner) planMadeHome(sp *SitePlan) {
+	var e *planned
+
+	e = &planned{site: sp, post: p.madeHome, wpPath: "/", path: "/", home: true}
+	p.byPath[pathKey(e.path)] = e
+	p.entries = append(p.entries, e)
 }
 
 // wpPath is the path WordPress served a post at.
@@ -343,8 +396,19 @@ func (p *planner) planPost(sp *SitePlan, post *wpsrc.Post) {
 	key = sp.Spec.Key
 	e = &planned{site: sp, post: post}
 	e.wpPath = p.wpPath(sp.Source.Site, post)
+	if p.isHome(sp, post) {
+		// WordPress redirected the page's own path to the home page.
+		e.home = true
+		e.wpPath = pagePath(sp.Source.Site, post)
+	}
 	e.item = sp.Spec.Item(post.ID, e.wpPath)
+	if e.home && e.item == nil {
+		e.item = sp.Spec.Item(post.ID, "/")
+	}
 	e.path = e.wpPath
+	if e.home {
+		e.path = "/"
+	}
 	if e.item != nil {
 		switch e.item.Action {
 		case sitespec.SkipAction:
@@ -361,12 +425,17 @@ func (p *planner) planPost(sp *SitePlan, post *wpsrc.Post) {
 		}
 		if e.item.URL != "" {
 			e.path = "/" + strings.Trim(e.item.URL, "/") + "/"
+			if e.path == "//" {
+				e.path = "/"
+			}
+			e.home = e.path == "/"
 		}
 	}
 	if e.path == e.wpPath && sp.Spec.Slugs.Redash && post.Type == wpsrc.PostType {
 		e.path = p.redashed(sp, e)
 	}
-	if e.path == "/" {
+	e.postsPage = !e.home && p.isPostsPage(sp, post)
+	if e.path == "/" && !e.home {
 		sp.Skipped++
 		p.problem(key, e.wpPath, "%s %q is the front page; skipped (add an item with url: to convert it)", post.Type, html.UnescapeString(post.Title))
 		goto end
@@ -587,12 +656,21 @@ func (p *planner) convertEntry(e *planned) {
 		Path:   e.path,
 		Bundle: p.bundleDir(post.Type, e.path),
 	}
+	if e.home {
+		page.Bundle = strings.Trim(p.plan.Settings.ContentDir, "/")
+	}
+	if e.postsPage {
+		page.Bundle = strings.Trim(p.plan.Settings.PostsDir, "/")
+	}
+	page.List = e.home || e.postsPage
+	page.Branch = page.List
 	fm = newFrontMatter()
 	fm.Set("title", pageTitle(post))
 	fm.Set("date", wpLocalTime(post.DateGMT, post.Date))
 	fm.Set("lastmod", lastmod(post))
 	fm.Set("author", p.postAuthor(e))
 	switch {
+	case e.home:
 	case p.usesPermalink(e, page.Bundle):
 		p.plan.Permalinks.Matched++
 	default:
@@ -630,8 +708,12 @@ func (p *planner) convertEntry(e *planned) {
 	if post.Type != wpsrc.PostType {
 		fm.Set("wp_type", post.Type)
 	}
-	page.Body = c.convertContent(post.Content)
+	page.Body = c.convertContent(p.contentOf(e))
 	p.findShortcodes(e, c.unconverted)
+	p.findDroppedBlocks(e, c.unconverted)
+	if e.home && page.Body == "" {
+		p.problem(key, e.path, "the front page is empty in the sources: WordPress showed what is in its theme's files, so the text of %s is yours to write", page.indexPath())
+	}
 	p.scanMedia(page.Body, e.site)
 	if p.plan.Settings.Comments {
 		page.Comments = comments(post, rewrite)
@@ -650,6 +732,16 @@ func (p *planner) convertEntry(e *planned) {
 	}
 	e.site.Converted++
 	p.plan.Pages = append(p.plan.Pages, page)
+}
+
+// contentOf is the content WordPress showed for a post: its own, or what the
+// theme's front-page template made of it.
+func (p *planner) contentOf(e *planned) (content string) {
+	content = e.post.Content
+	if p.homeContent != nil && e.site == p.homeSite && (e.post == p.madeHome || p.isHome(e.site, e.post)) {
+		content = *p.homeContent
+	}
+	return content
 }
 
 func pageTitle(post *wpsrc.Post) (title string) {

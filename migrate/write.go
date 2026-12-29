@@ -31,10 +31,12 @@ type WriteResult struct {
 	Files    []string // other files written, relative to the site root
 	// PermalinksAdded is true when the Hugo config got valjean's block.
 	PermalinksAdded bool
+	// MenusAdded is true when the Hugo config got the WordPress menus.
+	MenusAdded bool
 }
 
 // ExistingContent counts the Markdown pages already in the directories the
-// plan writes pages to, ignoring _index.md list pages.
+// plan writes pages to, ignoring _index.md list pages the plan has no page for.
 func (plan *Plan) ExistingContent() (count int, dirs []string, err error) {
 	var dir dt.DirPath
 	var exists bool
@@ -64,6 +66,19 @@ func (plan *Plan) ExistingContent() (count int, dirs []string, err error) {
 			dirs = append(dirs, rel)
 		}
 	}
+	for _, page := range plan.Pages {
+		if !page.List {
+			continue
+		}
+		exists, err = plan.file(page.indexPath()).Exists()
+		if err != nil {
+			goto end
+		}
+		if exists {
+			count++
+			dirs = append(dirs, page.indexPath())
+		}
+	}
 end:
 	return count, dirs, err
 }
@@ -75,6 +90,9 @@ func (plan *Plan) outputDirs() (dirs []string) {
 
 	seen = map[string]bool{}
 	for _, page := range plan.Pages {
+		if page.List {
+			continue
+		}
 		dir = topDirOf(page.Bundle, plan.Settings)
 		if seen[dir] {
 			continue
@@ -142,6 +160,10 @@ func (plan *Plan) Write(args WriteArgs) (result *WriteResult, err error) {
 	if err != nil {
 		goto end
 	}
+	err = plan.writeMenus(result)
+	if err != nil {
+		goto end
+	}
 	result.Terms, err = plan.writeTermPages()
 	if err != nil {
 		goto end
@@ -206,7 +228,7 @@ func (plan *Plan) writePage(page *Page) (err error) {
 	if err != nil {
 		goto end
 	}
-	err = plan.writeFile(page.Bundle+"/"+page.IndexFile(), []byte(text))
+	err = plan.writeFile(page.indexPath(), []byte(text))
 	if err != nil {
 		goto end
 	}
@@ -441,4 +463,9 @@ func (page *Page) IndexFile() (name string) {
 		name = "_index.md"
 	}
 	return name
+}
+
+// indexPath is the page's content file, relative to the site root.
+func (page *Page) indexPath() string {
+	return page.Bundle + "/" + page.IndexFile()
 }

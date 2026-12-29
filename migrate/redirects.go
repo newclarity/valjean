@@ -241,7 +241,8 @@ func (p *planner) redirectTerms(sp *SitePlan) {
 			targets = mapper.targets(wpTax, slug)
 			to = "/" + hugoTax + "/"
 			feed = siteFeed
-			if len(targets) > 0 {
+			// A term no page has gets no page from Hugo either.
+			if len(targets) > 0 && p.hasTerm(targets[0]) {
 				to = "/" + targets[0].tax + "/" + targets[0].slug + "/"
 				feed = to + "index.xml"
 			}
@@ -249,6 +250,12 @@ func (p *planner) redirectTerms(sp *SitePlan) {
 			p.plan.Redirects.add(from+"feed/", feed)
 		}
 	}
+}
+
+// hasTerm reports whether any converted page is filed under a Hugo term.
+func (p *planner) hasTerm(t termTarget) (ok bool) {
+	_, ok = p.plan.Terms[t.tax][t.slug]
+	return ok
 }
 
 // siteFeed is the RSS feed Hugo writes for the whole site.

@@ -59,6 +59,8 @@ var defaultColumns = map[string][]string{
 var usedOptions = []string{
 	SiteURLOption, HomeOption, PermalinkOption, CategoryBaseOption,
 	TagBaseOption, UploadPathOption, UploadURLPathOption, PostsPerPageOption,
+	BlogNameOption, ShowOnFrontOption, PageOnFrontOption, PageForPostsOption,
+	StylesheetOption,
 }
 
 // LoadDumpArgs configures LoadDump.
@@ -374,20 +376,21 @@ func addDumpPost(site *Site, row map[string]string) {
 		return
 	}
 	site.Posts[id] = &Post{
-		ID:       id,
-		Type:     row["post_type"],
-		Status:   row["post_status"],
-		Title:    row["post_title"],
-		Content:  row["post_content"],
-		Excerpt:  row["post_excerpt"],
-		Name:     row["post_name"],
-		Date:     row["post_date"],
-		DateGMT:  row["post_date_gmt"],
-		Modified: row["post_modified_gmt"],
-		Parent:   atoi(row["post_parent"]),
-		Author:   atoi(row["post_author"]),
-		GUID:     row["guid"],
-		Meta:     map[string][]string{},
+		ID:        id,
+		Type:      row["post_type"],
+		Status:    row["post_status"],
+		Title:     row["post_title"],
+		Content:   row["post_content"],
+		Excerpt:   row["post_excerpt"],
+		Name:      row["post_name"],
+		Date:      row["post_date"],
+		DateGMT:   row["post_date_gmt"],
+		Modified:  row["post_modified_gmt"],
+		Parent:    atoi(row["post_parent"]),
+		MenuOrder: atoi(row["menu_order"]),
+		Author:    atoi(row["post_author"]),
+		GUID:      row["guid"],
+		Meta:      map[string][]string{},
 	}
 }
 

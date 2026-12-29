@@ -115,6 +115,7 @@ func ReportPlan(w cliutil.Writer, plan *migrate.Plan) (err error) {
 			sp.Converted, sp.Drafts, sp.Redirected, sp.Skipped, sp.Comments)
 		if sp.Ignored > 0 {
 			w.Printf("  ignored %d items of post types not converted\n", sp.Ignored)
+			w.Printf("    %s\n", typeCounts(sp.IgnoredTypes))
 		}
 		if sp.Source.OnlyInDump > 0 || sp.Source.OnlyInWXR > 0 {
 			w.Printf("  only in dump %d, only in WXR %d\n", sp.Source.OnlyInDump, sp.Source.OnlyInWXR)
@@ -124,9 +125,11 @@ func ReportPlan(w cliutil.Writer, plan *migrate.Plan) (err error) {
 		len(plan.Pages), termCount(plan), len(plan.Redirects.Exact), len(plan.Redirects.Rules))
 	reportMedia(w, plan)
 	reportPermalinks(w, plan.Permalinks)
+	reportMenus(w, plan.Menus)
 	reportCoverage(w, plan)
 	reportExtensions(w, plan)
 	reportShortcodes(w, plan)
+	reportDroppedBlocks(w, plan)
 	if len(plan.Renames) > 0 {
 		w.Printf("renamed slugs %d\n", len(plan.Renames))
 		for _, r := range plan.Renames {
@@ -261,6 +264,9 @@ func Convert(args ConvertArgs) (err error) {
 	if result.PermalinksAdded {
 		args.Writer.Printf("added a permalinks rule to %s\n", plan.Permalinks.ConfigFile)
 	}
+	if result.MenusAdded {
+		args.Writer.Printf("added %d menus to %s\n", len(plan.Menus.Menus), plan.Menus.ConfigFile)
+	}
 end:
 	err = EndWithConflicts(args.Writer, plan, err)
 	return err
@@ -384,6 +390,42 @@ func reportPermalinks(w cliutil.Writer, h *migrate.HugoPermalinks) {
 	}
 }
 
+// reportMenus says where the WordPress menus go; -v 2 shows the config block
+// the user has to add when valjean can't.
+func reportMenus(w cliutil.Writer, h *migrate.HugoMenus) {
+	if h == nil || len(h.Menus) == 0 {
+		return
+	}
+	switch h.Action {
+	case migrate.PermalinksAppend:
+		w.Printf("menus: %s; convert adds them to %s\n", menuCounts(h), h.ConfigFile)
+	case migrate.PermalinksPresent:
+		w.Printf("menus: %s, already in %s\n", menuCounts(h), h.ConfigFile)
+	default:
+		w.Printf("menus: %s, not added because %s; -v 2 shows them\n", menuCounts(h), h.Reason)
+		w.V2().Printf("%s\n", strings.TrimSuffix(indent(h.Block()), "\n"))
+	}
+}
+
+func menuCounts(h *migrate.HugoMenus) string {
+	var parts []string
+
+	for _, m := range h.Menus {
+		parts = append(parts, fmt.Sprintf("%s %d", m.Name, len(m.Links)))
+	}
+	return strings.Join(parts, ", ")
+}
+
+// typeCounts lists post types with how many items each has.
+func typeCounts(counts map[string]int) string {
+	var parts []string
+
+	for _, name := range slices.Sorted(maps.Keys(counts)) {
+		parts = append(parts, fmt.Sprintf("%s %d", name, counts[name]))
+	}
+	return strings.Join(parts, ", ")
+}
+
 func indent(text string) string {
 	return "  " + strings.ReplaceAll(strings.TrimSuffix(text, "\n"), "\n", "\n  ") + "\n"
 }
@@ -431,6 +473,25 @@ func reportShortcodes(w cliutil.Writer, plan *migrate.Plan) {
 	w.Printf("unconverted shortcodes (pages): %s\n", strings.Join(parts, ", "))
 	for _, sc := range plan.Shortcodes {
 		w.V2().Printf("  [%s] x%d %s %s\n", sc.Name, sc.Uses, sc.Site, sc.Path)
+	}
+}
+
+// reportDroppedBlocks names the blocks that left nothing to convert and how
+// many pages used each; -v 2 lists the pages.
+func reportDroppedBlocks(w cliutil.Writer, plan *migrate.Plan) {
+	var names, parts []string
+	var pages map[string]int
+
+	names, pages = plan.DroppedBlockSummary()
+	if len(names) == 0 {
+		return
+	}
+	for _, name := range names {
+		parts = append(parts, fmt.Sprintf("%s %d", name, pages[name]))
+	}
+	w.Printf("blocks left out, which WordPress filled in itself (pages): %s\n", strings.Join(parts, ", "))
+	for _, d := range plan.DroppedBlocks {
+		w.V2().Printf("  %s x%d %s %s\n", d.Name, d.Uses, d.Site, d.Path)
 	}
 }
 

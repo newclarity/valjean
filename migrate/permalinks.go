@@ -7,7 +7,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/mikeschinkel/go-dt"
 	"github.com/newclarity/valjean/wpsrc"
 )
 
@@ -92,10 +91,7 @@ func isYAMLConfig(name string) bool {
 
 // planPermalinks decides how posts get their URLs.
 func (p *planner) planPermalinks() (h *HugoPermalinks, err error) {
-	var structure string
-	var exists bool
-	var data []byte
-	var fp dt.Filepath
+	var structure, text string
 
 	h = &HugoPermalinks{Action: PermalinksOff}
 	if !p.plan.Settings.HugoPermalinks {
@@ -112,39 +108,11 @@ func (p *planner) planPermalinks() (h *HugoPermalinks, err error) {
 		goto end
 	}
 	h.Action = PermalinksManual
-	exists, err = dt.DirPathJoin(p.plan.SiteDir, "config").Exists()
-	if err != nil {
+	h.ConfigFile, text, h.Reason, err = p.plan.findHugoConfig()
+	if err != nil || h.Reason != "" {
 		goto end
 	}
-	if exists {
-		h.Reason = "the site keeps its Hugo config in a config/ folder"
-		goto end
-	}
-	for _, name := range hugoConfigNames {
-		fp = p.plan.file(name)
-		exists, err = fp.Exists()
-		if err != nil {
-			goto end
-		}
-		if exists {
-			h.ConfigFile = name
-			break
-		}
-	}
-	if h.ConfigFile == "" {
-		h.Reason = "no Hugo config file found"
-		goto end
-	}
-	if strings.HasSuffix(h.ConfigFile, ".json") {
-		h.Reason = h.ConfigFile + " is JSON, which valjean does not edit"
-		goto end
-	}
-	data, err = fp.ReadFile()
-	if err != nil {
-		err = NewErr(ErrReadingHugoConfig, fp.ErrKV(), err)
-		goto end
-	}
-	h.Action, h.Reason = permalinksState(string(data), h)
+	h.Action, h.Reason = permalinksState(text, h)
 end:
 	return h, err
 }
@@ -268,27 +236,14 @@ end:
 
 // writePermalinks appends valjean's block to the Hugo config when planned.
 func (plan *Plan) writePermalinks(result *WriteResult) (err error) {
-	var fp dt.Filepath
-	var data []byte
 	var h *HugoPermalinks
 
 	h = plan.Permalinks
 	if h == nil || h.Action != PermalinksAppend {
 		goto end
 	}
-	fp = plan.file(h.ConfigFile)
-	data, err = fp.ReadFile()
+	err = plan.appendHugoConfig(h.ConfigFile, h.Block())
 	if err != nil {
-		err = NewErr(ErrReadingHugoConfig, fp.ErrKV(), err)
-		goto end
-	}
-	if len(data) > 0 && data[len(data)-1] != '\n' {
-		data = append(data, '\n')
-	}
-	data = append(data, "\n"+h.Block()...)
-	err = fp.WriteFile(data, 0o644)
-	if err != nil {
-		err = NewErr(ErrWritingHugoConfig, fp.ErrKV(), err)
 		goto end
 	}
 	result.Files = append(result.Files, h.ConfigFile)

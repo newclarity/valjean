@@ -38,24 +38,25 @@ type wxrDoc struct {
 }
 
 type wxrItem struct {
-	Title    string       `xml:"title"`
-	Creator  string       `xml:"http://purl.org/dc/elements/1.1/ creator"`
-	Link     string       `xml:"link"`
-	GUID     string       `xml:"guid"`
-	Content  string       `xml:"http://purl.org/rss/1.0/modules/content/ encoded"`
-	Excerpt  string       `xml:"http://wordpress.org/export/1.2/excerpt/ encoded"`
-	ID       int          `xml:"post_id"`
-	Date     string       `xml:"post_date"`
-	DateGMT  string       `xml:"post_date_gmt"`
-	Modified string       `xml:"post_modified_gmt"`
-	Name     string       `xml:"post_name"`
-	Status   string       `xml:"status"`
-	Parent   int          `xml:"post_parent"`
-	Type     string       `xml:"post_type"`
-	AttURL   string       `xml:"attachment_url"`
-	Terms    []wxrTerm    `xml:"category"`
-	Meta     []wxrMeta    `xml:"postmeta"`
-	Comments []wxrComment `xml:"comment"`
+	Title     string       `xml:"title"`
+	Creator   string       `xml:"http://purl.org/dc/elements/1.1/ creator"`
+	Link      string       `xml:"link"`
+	GUID      string       `xml:"guid"`
+	Content   string       `xml:"http://purl.org/rss/1.0/modules/content/ encoded"`
+	Excerpt   string       `xml:"http://wordpress.org/export/1.2/excerpt/ encoded"`
+	ID        int          `xml:"post_id"`
+	Date      string       `xml:"post_date"`
+	DateGMT   string       `xml:"post_date_gmt"`
+	Modified  string       `xml:"post_modified_gmt"`
+	Name      string       `xml:"post_name"`
+	Status    string       `xml:"status"`
+	Parent    int          `xml:"post_parent"`
+	MenuOrder int          `xml:"menu_order"`
+	Type      string       `xml:"post_type"`
+	AttURL    string       `xml:"attachment_url"`
+	Terms     []wxrTerm    `xml:"category"`
+	Meta      []wxrMeta    `xml:"postmeta"`
+	Comments  []wxrComment `xml:"comment"`
 }
 
 type wxrTerm struct {
@@ -164,6 +165,7 @@ func addWXRItem(site *Site, it *wxrItem, logins map[string]int) {
 		DateGMT:       it.DateGMT,
 		Modified:      it.Modified,
 		Parent:        it.Parent,
+		MenuOrder:     it.MenuOrder,
 		GUID:          it.GUID,
 		AttachmentURL: it.AttURL,
 		Link:          it.Link,

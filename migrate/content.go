@@ -34,6 +34,8 @@ var (
 	reWPBlock = regexp.MustCompile(`<!--\s*/?wp:[^>]*-->`)
 	// reEmptyP is a paragraph holding nothing but spaces and line breaks.
 	reEmptyP = regexp.MustCompile(`(?i)<p\b([^>]*)>(?:\s|&nbsp;|&#0*160;|&#x0*a0;|\x{00A0}|<br\s*/?>)*</p>`)
+	// reLink is a link with its attributes and content.
+	reLink   = regexp.MustCompile(`(?is)<a(\s[^>]*)?>(.*?)</a>`)
 	reIDAttr = regexp.MustCompile(`(?i)\b(?:id|name)\s*=`)
 	// reMore is WordPress's read-more marker, which may carry link text.
 	reMore = regexp.MustCompile(`(?i)<!--more\b.*?-->`)
@@ -90,6 +92,7 @@ func (c *converter) convertContent(src string) (out string) {
 	h = reNbspSpace.ReplaceAllString(h, " ")
 	h = dropEmptyParagraphs(h)
 	h = c.keepAnchors(h)
+	h = unwrapDeadLinks(h)
 	h, fnDefs = c.footnotes(h)
 	h = c.fnRefs(h)
 	h = reCaption.ReplaceAllStringFunc(h, c.caption)
@@ -367,6 +370,21 @@ func dropEmptyParagraphs(h string) string {
 	return reEmptyP.ReplaceAllStringFunc(h, func(m string) (out string) {
 		if reIDAttr.MatchString(reEmptyP.FindStringSubmatch(m)[1]) {
 			out = m
+		}
+		return out
+	})
+}
+
+// unwrapDeadLinks keeps only the text of an <a> with no href, such as a
+// button nobody gave a link, which would become a link to its own page.
+func unwrapDeadLinks(h string) string {
+	return reLink.ReplaceAllStringFunc(h, func(m string) (out string) {
+		var sm []string
+
+		out = m
+		sm = reLink.FindStringSubmatch(m)
+		if !reHrefAtt.MatchString(sm[1]) {
+			out = sm[2]
 		}
 		return out
 	})

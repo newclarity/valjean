@@ -31,6 +31,11 @@ const (
 	UploadPathOption        = "upload_path"
 	UploadURLPathOption     = "upload_url_path"
 	PostsPerPageOption      = "posts_per_page"
+	BlogNameOption          = "blogname"
+	ShowOnFrontOption       = "show_on_front"
+	PageOnFrontOption       = "page_on_front"
+	PageForPostsOption      = "page_for_posts"
+	StylesheetOption        = "stylesheet"
 	defaultUploadsURLPath   = "/wp-content/uploads/"
 	defaultCategoryBasePath = "category"
 	defaultTagBasePath      = "tag"
@@ -75,8 +80,10 @@ type Post struct {
 	DateGMT  string
 	Modified string // post_modified_gmt
 	Parent   int
-	Author   int // post_author, a user ID; 0 when only the WXR had the post
-	GUID     string
+	// MenuOrder is the "Order" WordPress sorts pages by.
+	MenuOrder int
+	Author    int // post_author, a user ID; 0 when only the WXR had the post
+	GUID      string
 	// AttachmentURL is an attachment's file URL, from the WXR export.
 	AttachmentURL string
 	// Link is the post's permalink as the WXR export recorded it; empty when
@@ -175,6 +182,27 @@ func (s *Site) PostsPerPage() (n int) {
 		n = defaultPostsPerPage
 	}
 	return n
+}
+
+// FrontPageID is the page WordPress showed at the site's root, or 0 when it
+// showed the latest posts there, or the sources don't say.
+func (s *Site) FrontPageID() int {
+	return s.readingPage(PageOnFrontOption)
+}
+
+// PostsPageID is the page whose URL listed the latest posts, or 0.
+func (s *Site) PostsPageID() int {
+	return s.readingPage(PageForPostsOption)
+}
+
+// readingPage is a page ID from Settings → Reading. WordPress keeps the IDs
+// after the front page is switched back to the latest posts, so they count
+// only while it is a page.
+func (s *Site) readingPage(option string) (id int) {
+	if s.Options[ShowOnFrontOption] == "page" {
+		id = atoi(s.Options[option])
+	}
+	return id
 }
 
 // CategoryBase is the first URL segment of category archives.

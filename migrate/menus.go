@@ -1,0 +1,536 @@
+package migrate
+
+import (
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"regexp"
+	"sort"
+	"strconv"
+	"strings"
+
+	"github.com/newclarity/valjean/wpsrc"
+)
+
+// menusMarker starts the block valjean appends, so a later run knows the
+// block is its own.
+const menusMarker = "# Added by valjean: WordPress menus."
+
+// Names Hugo themes look for menus by.
+const (
+	mainMenu   = "main"
+	footerMenu = "footer"
+)
+
+var (
+	// reMenusKey finds any menus setting in TOML ([menus], [[menu.main]],
+	// [languages.en.menus]) or YAML (menus:).
+	reMenusKey = regexp.MustCompile(`(?m)^\s*(?:\[\[?[^\]\n]*\bmenus?\b|menus?\s*[=:])`)
+	// reMenuName is a menu name that needs no quotes in TOML or YAML.
+	reMenuName = regexp.MustCompile(`^[a-z][a-z0-9_-]*$`)
+)
+
+// HugoMenus is the plan for the Hugo config's menus.
+type HugoMenus struct {
+	// Action is what happens to the Hugo config, as for its permalinks.
+	Action PermalinksAction
+	Menus  []Menu
+	// ConfigFile is the Hugo config file, relative to the site, if found.
+	ConfigFile string
+	// Reason says why the action is manual.
+	Reason string
+}
+
+// Menu is one Hugo menu.
+type Menu struct {
+	Name  string
+	Links []MenuLink
+}
+
+// MenuLink is one entry of a Hugo menu.
+type MenuLink struct {
+	Name string
+	// PageRef is the converted page it links to; URL is any other target.
+	PageRef string
+	URL     string
+	// Identifier is set when another entry needs it to tell this one apart.
+	Identifier string
+	// Parent is the identifier of the entry this one is under.
+	Parent string
+	Weight int
+}
+
+// Block is the config text that sets the menus, in the config's format.
+func (h *HugoMenus) Block() string {
+	var b strings.Builder
+
+	b.WriteString(menusMarker + "\n")
+	if isYAMLConfig(h.ConfigFile) {
+		b.WriteString("menus:\n")
+	}
+	for _, m := range h.Menus {
+		if isYAMLConfig(h.ConfigFile) {
+			fmt.Fprintf(&b, "  %s:\n", m.Name)
+		}
+		for _, link := range m.Links {
+			link.write(&b, m.Name, isYAMLConfig(h.ConfigFile))
+		}
+	}
+	return b.String()
+}
+
+func (l MenuLink) write(b *strings.Builder, menu string, yaml bool) {
+	var lead, sep string
+
+	lead, sep = "  ", " = "
+	if yaml {
+		lead, sep = "    - ", ": "
+	}
+	if !yaml {
+		fmt.Fprintf(b, "[[menus.%s]]\n", menu)
+	}
+	for _, field := range [][2]string{
+		{"name", l.Name}, {"pageRef", l.PageRef}, {"url", l.URL},
+		{"identifier", l.Identifier}, {"parent", l.Parent},
+	} {
+		if field[1] == "" {
+			continue
+		}
+		b.WriteString(lead + field[0] + sep + quoted(field[1]) + "\n")
+		if yaml {
+			lead = "      "
+		}
+	}
+	b.WriteString(lead + "weight" + sep + strconv.Itoa(l.Weight) + "\n")
+}
+
+// quoted is a string as both TOML and YAML read it, which JSON's strings are.
+func quoted(s string) string {
+	var buf bytes.Buffer
+	var enc *json.Encoder
+
+	enc = json.NewEncoder(&buf)
+	enc.SetEscapeHTML(false)
+	// Encoding a string to a buffer can't fail.
+	_ = enc.Encode(s)
+	return strings.TrimSpace(buf.String())
+}
+
+// menuSource is one WordPress navigation menu a theme's template shows.
+type menuSource struct {
+	content string
+	slug    string
+	area    string
+}
+
+// findMenus lists the menus the active block theme's header, footer and
+// other parts and templates show, each once. When no header was edited, the
+// theme's own shows the newest menu, as WordPress does.
+func (p *planner) findMenus(site *wpsrc.Site) (menus []menuSource) {
+	var seen map[*wpsrc.Post]bool
+	var newest *wpsrc.Post
+	var hasHeader bool
+	var byArea map[string][]menuSource
+	var scan func(content, area string)
+
+	if !p.theme.used() && hasClassicMenu(site) {
+		// WordPress leaves a block menu behind when a site goes back to a
+		// classic theme.
+		goto end
+	}
+	for _, post := range site.SortedPosts() {
+		if post.Type == navigationType && post.Status == wpsrc.PublishStatus && (newest == nil || post.Date >= newest.Date) {
+			newest = post
+		}
+	}
+	seen = map[*wpsrc.Post]bool{}
+	byArea = map[string][]menuSource{}
+	scan = func(content, area string) {
+		replaceBlocks(content, func(b *block) (text string, ok bool) {
+			var nav *wpsrc.Post
+			var src menuSource
+
+			if b.name != "navigation" {
+				goto end
+			}
+			ok = true
+			src = menuSource{content: b.inner(content), area: area}
+			if src.content == "" {
+				nav = newest
+				if b.number("ref") != 0 {
+					nav = site.Posts[b.number("ref")]
+				}
+				if nav == nil || nav.Type != navigationType || nav.Status != wpsrc.PublishStatus || seen[nav] {
+					goto end
+				}
+				seen[nav] = true
+				p.used[nav] = true
+				src.content, src.slug = nav.Content, nav.Name
+			}
+			byArea[area] = append(byArea[area], src)
+		end:
+			return text, ok
+		})
+	}
+	for _, slug := range p.theme.partSlugs {
+		part := p.theme.parts[slug]
+		area := partArea(part)
+		hasHeader = hasHeader || area == headerArea
+		scan(part.Content, area)
+	}
+	for _, slug := range sortedKeys(p.theme.templates) {
+		scan(p.theme.templates[slug].Content, "")
+	}
+	if !hasHeader && newest != nil && !seen[newest] {
+		p.used[newest] = true
+		byArea[headerArea] = append(byArea[headerArea], menuSource{content: newest.Content, slug: newest.Name, area: headerArea})
+	}
+	menus = append(append(byArea[headerArea], byArea[""]...), byArea[footerArea]...)
+end:
+	return menus
+}
+
+func sortedKeys(m map[string]*wpsrc.Post) (keys []string) {
+	for k := range m {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	return keys
+}
+
+// partArea is headerArea, footerArea or "" for a template part.
+func partArea(part *wpsrc.Post) (area string) {
+	area = termOf(part, areaTaxonomy)
+	if area == "" {
+		area = part.Name
+	}
+	if !isSharedPart(area) {
+		area = ""
+	}
+	return area
+}
+
+func hasClassicMenu(site *wpsrc.Site) (has bool) {
+	for _, post := range site.Posts {
+		if post.Type == "nav_menu_item" {
+			has = true
+			break
+		}
+	}
+	return has
+}
+
+// planMenus turns the block theme's menus into Hugo menus. It runs once
+// every page has its final folder, which the menus refer to.
+func (p *planner) planMenus() (err error) {
+	var h *HugoMenus
+	var b *menuBuilder
+	var text string
+	var names map[string]bool
+	var perArea map[string]int
+	var built []menuSource
+
+	h = &HugoMenus{Action: PermalinksOff}
+	p.plan.Menus = h
+	b = newMenuBuilder(p)
+	names, perArea = map[string]bool{}, map[string]int{}
+	for _, src := range p.menus {
+		links := b.build(src.content)
+		if len(links) == 0 {
+			continue
+		}
+		perArea[src.area]++
+		built = append(built, src)
+		h.Menus = append(h.Menus, Menu{Links: links})
+	}
+	if len(h.Menus) == 0 {
+		goto end
+	}
+	for i, src := range built {
+		h.Menus[i].Name = freeName(menuName(src, perArea[src.area] == 1), names)
+	}
+	h.Action = PermalinksManual
+	h.ConfigFile, text, h.Reason, err = p.plan.findHugoConfig()
+	if err != nil || h.Reason != "" {
+		goto end
+	}
+	switch {
+	case strings.Contains(text, h.Block()):
+		h.Action = PermalinksPresent
+	case strings.Contains(text, menusMarker):
+		h.Reason = h.ConfigFile + " has menus from an earlier run, edited or out of date"
+	case reMenusKey.MatchString(text):
+		h.Reason = h.ConfigFile + " already sets menus"
+	default:
+		h.Action = PermalinksAppend
+	}
+end:
+	return err
+}
+
+// menuName names a menu: a header's or footer's only one as Hugo themes
+// expect, any other by its WordPress slug.
+func menuName(src menuSource, only bool) (name string) {
+	switch {
+	case only && src.area == headerArea:
+		name = mainMenu
+	case only && src.area == footerArea:
+		name = footerMenu
+	case reMenuName.MatchString(src.slug):
+		name = src.slug
+	default:
+		name = "menu"
+	}
+	return name
+}
+
+// freeName returns name, or name-2 and so on, whichever isn't taken yet, and
+// takes it.
+func freeName(name string, taken map[string]bool) (free string) {
+	free = name
+	for n := 2; taken[free]; n++ {
+		free = name + "-" + strconv.Itoa(n)
+	}
+	taken[free] = true
+	return free
+}
+
+// menuItem is a menu entry with the ones under it, before it is flattened.
+type menuItem struct {
+	link     MenuLink
+	children []*menuItem
+}
+
+// menuBuilder turns navigation blocks into menu entries.
+type menuBuilder struct {
+	planner *planner
+	key     string
+	site    *wpsrc.Site
+	rewrite func(string) string
+	// refs maps a converted page's path key to its Hugo page path.
+	refs map[string]string
+	// pages are the published pages under each parent, in WordPress's order.
+	pages map[int][]*wpsrc.Post
+}
+
+func newMenuBuilder(p *planner) (b *menuBuilder) {
+	var ref, content string
+	var ok bool
+
+	b = &menuBuilder{
+		planner: p,
+		key:     p.homeSite.Spec.Key,
+		site:    p.homeSite.Source.Site,
+		rewrite: p.rewriter(),
+		refs:    map[string]string{},
+		pages:   map[int][]*wpsrc.Post{},
+	}
+	content = strings.Trim(p.plan.Settings.ContentDir, "/")
+	for _, page := range p.plan.Pages {
+		ref, ok = strings.CutPrefix(page.Bundle, content)
+		// A menu can't refer to a draft: Hugo doesn't build it.
+		if !ok || page.frontMatter.Get("draft") == true {
+			continue
+		}
+		b.refs[pathKey(page.Path)] = "/" + strings.Trim(ref, "/")
+	}
+	for _, post := range b.site.SortedPosts() {
+		if post.Type == wpsrc.PageType && post.Status == wpsrc.PublishStatus {
+			b.pages[post.Parent] = append(b.pages[post.Parent], post)
+		}
+	}
+	for _, pages := range b.pages {
+		sort.SliceStable(pages, func(i, j int) bool {
+			if pages[i].MenuOrder != pages[j].MenuOrder {
+				return pages[i].MenuOrder < pages[j].MenuOrder
+			}
+			return strings.ToLower(pages[i].Title) < strings.ToLower(pages[j].Title)
+		})
+	}
+	return b
+}
+
+// build returns one menu's entries, each parent before its children.
+func (b *menuBuilder) build(content string) (links []MenuLink) {
+	var names map[string]int
+	var ids map[string]bool
+	var count, flatten func(items []*menuItem, parent string)
+	var items []*menuItem
+
+	items = b.items(parseBlocks(content))
+	names, ids = map[string]int{}, map[string]bool{}
+	count = func(items []*menuItem, _ string) {
+		for _, it := range items {
+			names[it.link.Name]++
+			count(it.children, "")
+		}
+	}
+	count(items, "")
+	flatten = func(items []*menuItem, parent string) {
+		for _, it := range items {
+			it.link.Parent = parent
+			it.link.Weight = len(links) + 1
+			// Hugo tells entries apart by name when they have no identifier.
+			if len(it.children) > 0 || names[it.link.Name] > 1 {
+				it.link.Identifier = freeName(menuID(it.link.Name), ids)
+			}
+			links = append(links, it.link)
+			flatten(it.children, it.link.Identifier)
+		}
+	}
+	flatten(items, "")
+	return links
+}
+
+func menuID(name string) (id string) {
+	id = strings.Trim(reTitleChars.ReplaceAllString(strings.ToLower(name), "-"), "-")
+	if id == "" {
+		id = "item"
+	}
+	return id
+}
+
+func (b *menuBuilder) items(blocks []*block) (items []*menuItem) {
+	var it *menuItem
+
+	for _, bl := range blocks {
+		switch bl.name {
+		case "navigation-link", "navigation-submenu":
+			it = b.linkItem(bl)
+			if it == nil {
+				continue
+			}
+			it.children = b.items(bl.children)
+			items = append(items, it)
+		case "home-link":
+			it = b.item(firstText(bl.text("label"), "Home"), "/")
+			items = append(items, it)
+		case "page-list":
+			items = append(items, b.pageItems(bl.number("parentPageID"), map[int]bool{})...)
+		default:
+			items = append(items, b.items(bl.children)...)
+		}
+	}
+	return items
+}
+
+// linkItem is a link's entry, or nil for a link to a post that isn't
+// published or converted, which WordPress left out too.
+func (b *menuBuilder) linkItem(bl *block) (it *menuItem) {
+	var target, name string
+	var post *wpsrc.Post
+	var ok bool
+
+	name = bl.text("label")
+	target = bl.text("url")
+	if bl.text("kind") == "post-type" && bl.number("id") != 0 {
+		// WordPress takes a post's URL from its ID; url: may be out of date.
+		post = b.site.Posts[bl.number("id")]
+		target, ok = b.planner.plan.Redirects.IDs[b.key][strconv.Itoa(bl.number("id"))]
+		if post == nil {
+			goto end
+		}
+		if !ok {
+			target = b.unconverted(post)
+		}
+		if target == "" {
+			goto end
+		}
+	}
+	if menuText(name) == "" && post != nil {
+		name = post.Title
+	}
+	it = b.item(name, target)
+end:
+	return it
+}
+
+// unconverted is the URL of a published post of a type the site file leaves
+// out, or "" for one that WordPress or the site file keeps from visitors.
+func (b *menuBuilder) unconverted(post *wpsrc.Post) (target string) {
+	if post.Status == wpsrc.PublishStatus && !b.planner.homeSite.Spec.ConvertsType(post.Type) {
+		target = b.planner.wpPath(b.site, post)
+	}
+	return target
+}
+
+func (b *menuBuilder) item(name, target string) (it *menuItem) {
+	var ref string
+	var ok bool
+
+	it = &menuItem{link: MenuLink{Name: firstText(menuText(name), target)}}
+	if target == "" {
+		target = "#"
+	}
+	target = b.rewrite(target)
+	if strings.HasPrefix(target, "/") {
+		ref, ok = b.refs[pathKey(target)]
+	}
+	if target == "/" {
+		// Hugo always has a home page, whether or not valjean wrote it.
+		ref, ok = "/", true
+	}
+	if ok {
+		it.link.PageRef = ref
+		goto end
+	}
+	it.link.URL = target
+end:
+	return it
+}
+
+// pageItems lists the published pages under a parent, as a Page List block
+// showed them.
+func (b *menuBuilder) pageItems(parent int, seen map[int]bool) (items []*menuItem) {
+	var target string
+	var it *menuItem
+	var ok bool
+
+	if seen[parent] {
+		goto end
+	}
+	seen[parent] = true
+	for _, post := range b.pages[parent] {
+		target, ok = b.planner.plan.Redirects.IDs[b.key][strconv.Itoa(post.ID)]
+		if !ok {
+			continue
+		}
+		it = b.item(post.Title, target)
+		it.children = b.pageItems(post.ID, seen)
+		items = append(items, it)
+	}
+end:
+	return items
+}
+
+// menuText is a label as plain text; WordPress lets one hold markup.
+func menuText(label string) string {
+	return strings.Join(strings.Fields(decodeEntities(stripTags(label))), " ")
+}
+
+func firstText(values ...string) (out string) {
+	for _, v := range values {
+		if v != "" {
+			out = v
+			break
+		}
+	}
+	return out
+}
+
+// writeMenus appends the menus to the Hugo config when planned.
+func (plan *Plan) writeMenus(result *WriteResult) (err error) {
+	if plan.Menus == nil || plan.Menus.Action != PermalinksAppend {
+		goto end
+	}
+	err = plan.appendHugoConfig(plan.Menus.ConfigFile, plan.Menus.Block())
+	if err != nil {
+		goto end
+	}
+	result.MenusAdded = true
+	if !containsStr(result.Files, plan.Menus.ConfigFile) {
+		result.Files = append(result.Files, plan.Menus.ConfigFile)
+	}
+end:
+	return err
+}

@@ -46,7 +46,9 @@ func (p *planner) planShortlinks() {
 			continue
 		}
 		post = sp.Source.Site.Posts[id]
-		if post == nil || p.isDraft(to) {
+		// /?page_id=1 for the front page is the home page already; a rule
+		// would send it to itself.
+		if post == nil || p.isDraft(to) || to == "/" {
 			continue
 		}
 		p.plan.Shortlinks = append(p.plan.Shortlinks, Shortlink{Param: PostIDParam, ID: id, To: to})

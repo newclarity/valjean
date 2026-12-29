@@ -86,6 +86,8 @@ WXR exports are often incomplete. On real sites they can miss posts, attachments
 - **Footnotes and anchors.** `[footnotes]` blocks become Goldmark footnotes. Elements with an `id` keep an anchor, so in-page links and hand-made footnote lists still work.
 - **Cleanup.** Gutenberg block comments, empty paragraphs, style-only spans, and entities double-encoded by old imports (`&amp;#8217;`) in titles, excerpts and term names are removed or fixed.
 - **Summaries.** The first `<!--more-->` stays as Hugo's summary divider, and a post's excerpt becomes both its `description:` and its `summary:`.
+- **Forms.** A static site can't receive a form, so a form plugin's block is left out and `check` names each page that had one. Link an e-mail address there, or use a form service. A form plugin's shortcode stays in the text, like any other shortcode.
+- **Blocks WordPress filled in itself**, such as the latest posts, a search box or a synced pattern, hold no content to convert. `check` names them with a page count, and `-v 2` lists the pages.
 - **Other shortcodes** (`[gallery]`, form plugins and the like) stay in the text. `check` names them with a page count, and `convert` lists every page in `.valjean/unknown-shortcodes.tsv`, so you can write a Hugo shortcode for each or edit the pages.
 
 ## Commands
@@ -263,6 +265,20 @@ Hugo ignores a page inside another page's folder, so by default a child page goe
 
 `media.featured_image` says where a post's featured image goes. With `static` (the default) it stays at its old path and is listed in the post's `images:`, which Hugo's social-card templates and most themes read. With `bundle` it is also copied into the post's folder as `cover.jpg` (or `.png`, and so on) and `images:` points there, so a theme can resize it with Hugo's image processing. The copy under `static/` stays, because the post body and the old attachment URLs may still link it.
 
+### Home page and posts page
+
+When WordPress showed a page as its front page (Settings → Reading), that page becomes the site's home page, `content/_index.md`, and its own path, such as `/home/`, becomes an alias. The page that listed the posts becomes `content/posts/_index.md` with its old URL, so Hugo lists the posts there. Your theme decides whether its home and list pages show the page's text.
+
+If a block theme's front page was edited in the Site Editor, its text and images are in a template, not in a page. Valjean puts that template's content in `content/_index.md`, along with the front page's own text where the template showed it. A front page that nobody edited is only in the theme's files, which Valjean doesn't read; `check` warns when that leaves the home page empty. The header and footer are your Hugo theme's job, so `check` only quotes any text they had besides the site's name and menus.
+
+With several site files in one `convert`, the home page, posts page and menus come from the first.
+
+### Menus
+
+Valjean turns a block theme's navigation menus into Hugo menus, with their submenus, and adds them to `hugo.toml` or `hugo.yaml`. It converts the menus the theme's header, footer and templates showed. The header's only menu is named `main` and the footer's only menu `footer`, as most Hugo themes expect; where there are several, each keeps its WordPress slug. Menus from Appearance → Menus, which classic themes use, aren't converted yet.
+
+As with permalinks, Valjean adds menus only when the file exists and sets none yet. Otherwise it leaves the file alone, and `check -v 2` prints the menus for you to add.
+
 ### Permalinks
 
 With `outputs.hugo_permalinks` on (the default), Valjean turns WordPress's permalink setting into a Hugo `permalinks` rule. For example, `/%year%/%postname%/` becomes:
@@ -280,6 +296,8 @@ Structures using `%post_id%`, `%category%`, `%author%` or a time of day have no 
 
 | Output | Where |
 |---|---|
+| Home page and posts page | `content/_index.md` and `content/posts/_index.md` (see [Home page and posts page](#home-page-and-posts-page)) |
+| Menus | `hugo.toml` or `hugo.yaml` (see [Menus](#menus)) |
 | Posts | `content/posts/<year>/<slug>/index.md` |
 | Pages | `content/pages/<slug>/index.md`; a child page goes beside its parent (`/about/team/` in `about-team/`) |
 | Other post types named in `post_types` | `content/<type>/<slug>/index.md` |
@@ -320,7 +338,7 @@ The list covers the home page and its feeds, published posts and pages, attachme
 
 Aliases cover each page's own old URLs, and Hugo writes those redirect pages itself. `static/redirects.json` holds everything else, for a 404 page script to use:
 
-- `exact`: old path → new path, such as attachment pages, category and tag archives and their feeds, the site feeds (`/feed/`, `/feed/rss2/`, `/feed/atom/`, `/comments/feed/` and so on, all to Hugo's `/index.xml`), and your exact and file redirects. Chains are resolved to one hop.
+- `exact`: old path → new path, such as attachment pages, category and tag archives and their feeds (those no converted page uses go to the list of all categories or tags), the site feeds (`/feed/`, `/feed/rss2/`, `/feed/atom/`, `/comments/feed/` and so on, all to Hugo's `/index.xml`), and your exact and file redirects. Chains are resolved to one hop.
 - `rules`: your regular expressions, in order.
 - `ids`: site key → WordPress post ID → new path, for old `?p=123` links.
 
