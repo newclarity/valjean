@@ -275,7 +275,12 @@ With several site files in one `convert`, the home page, posts page and menus co
 
 ### Menus
 
-Valjean turns a block theme's navigation menus into Hugo menus, with their submenus, and adds them to `hugo.toml` or `hugo.yaml`. It converts the menus the theme's header, footer and templates showed. The header's only menu is named `main` and the footer's only menu `footer`, as most Hugo themes expect; where there are several, each keeps its WordPress slug. Menus from Appearance → Menus, which classic themes use, aren't converted yet.
+Valjean turns WordPress menus into Hugo menus, with their submenus, and adds them to `hugo.toml` or `hugo.yaml`.
+
+- **Classic themes:** every menu under Appearance → Menus that has entries. The one in the theme's main place, such as `primary`, is named `main`, and the one in its footer `footer`. Only a database dump records those places; with just a WXR export, a site's only menu becomes `main`.
+- **Block themes:** the menus the theme's header, footer and templates showed. The header's only menu is named `main` and the footer's only menu `footer`.
+
+Any other menu keeps its WordPress slug. An entry for a page, post or category that is gone or unpublished is left out. "Open link in a new tab" and CSS classes aren't kept.
 
 As with permalinks, Valjean adds menus only when the file exists and sets none yet. Otherwise it leaves the file alone, and `check -v 2` prints the menus for you to add.
 

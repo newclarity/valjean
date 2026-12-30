@@ -84,6 +84,11 @@ func merge(dump, wxr *Site) (onlyInWXR, onlyInDump int) {
 			dump.AddTermName(tax, slug, name)
 		}
 	}
+	for tax, slugs := range wxr.TermSlugs {
+		for id, slug := range slugs {
+			dump.AddTermSlug(tax, id, slug)
+		}
+	}
 	for id, nicename := range wxr.Authors {
 		if dump.Authors[id] == "" {
 			dump.Authors[id] = nicename

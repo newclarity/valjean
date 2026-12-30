@@ -22,15 +22,18 @@ type wxrDoc struct {
 			DisplayName string `xml:"author_display_name"`
 		} `xml:"author"`
 		Cats []struct {
+			ID   int    `xml:"term_id"`
 			Slug string `xml:"category_nicename"`
 			Name string `xml:"cat_name"`
 		} `xml:"category"`
 		Tags []struct {
+			ID   int    `xml:"term_id"`
 			Slug string `xml:"tag_slug"`
 			Name string `xml:"tag_name"`
 		} `xml:"tag"`
 		Terms []struct {
 			Taxonomy string `xml:"term_taxonomy"`
+			ID       int    `xml:"term_id"`
 			Slug     string `xml:"term_slug"`
 			Name     string `xml:"term_name"`
 		} `xml:"term"`
@@ -114,12 +117,15 @@ func siteFromWXR(doc *wxrDoc) (site *Site) {
 	setOption(site, SiteURLOption, doc.Channel.BaseSiteURL)
 	for _, c := range doc.Channel.Cats {
 		site.AddTermName(CategoryTaxonomy, c.Slug, c.Name)
+		site.AddTermSlug(CategoryTaxonomy, c.ID, c.Slug)
 	}
 	for _, t := range doc.Channel.Tags {
 		site.AddTermName(TagTaxonomy, t.Slug, t.Name)
+		site.AddTermSlug(TagTaxonomy, t.ID, t.Slug)
 	}
 	for _, t := range doc.Channel.Terms {
 		site.AddTermName(t.Taxonomy, t.Slug, t.Name)
+		site.AddTermSlug(t.Taxonomy, t.ID, t.Slug)
 	}
 	logins := map[string]int{}
 	for _, a := range doc.Channel.Authors {

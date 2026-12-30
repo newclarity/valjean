@@ -3,6 +3,7 @@
 package wpsrc
 
 import (
+	"regexp"
 	"sort"
 	"strconv"
 )
@@ -19,23 +20,28 @@ const (
 const (
 	CategoryTaxonomy = "category"
 	TagTaxonomy      = "post_tag"
+	// MenuTaxonomy is where classic menus are kept, one term each.
+	MenuTaxonomy = "nav_menu"
 )
 
 // Option names read from wp_options.
 const (
-	SiteURLOption           = "siteurl"
-	HomeOption              = "home"
-	PermalinkOption         = "permalink_structure"
-	CategoryBaseOption      = "category_base"
-	TagBaseOption           = "tag_base"
-	UploadPathOption        = "upload_path"
-	UploadURLPathOption     = "upload_url_path"
-	PostsPerPageOption      = "posts_per_page"
-	BlogNameOption          = "blogname"
-	ShowOnFrontOption       = "show_on_front"
-	PageOnFrontOption       = "page_on_front"
-	PageForPostsOption      = "page_for_posts"
-	StylesheetOption        = "stylesheet"
+	SiteURLOption       = "siteurl"
+	HomeOption          = "home"
+	PermalinkOption     = "permalink_structure"
+	CategoryBaseOption  = "category_base"
+	TagBaseOption       = "tag_base"
+	UploadPathOption    = "upload_path"
+	UploadURLPathOption = "upload_url_path"
+	PostsPerPageOption  = "posts_per_page"
+	BlogNameOption      = "blogname"
+	ShowOnFrontOption   = "show_on_front"
+	PageOnFrontOption   = "page_on_front"
+	PageForPostsOption  = "page_for_posts"
+	StylesheetOption    = "stylesheet"
+	// themeModsPrefix and the active theme's name make the option that holds
+	// its settings, among them where its menus go.
+	themeModsPrefix         = "theme_mods_"
 	defaultUploadsURLPath   = "/wp-content/uploads/"
 	defaultCategoryBasePath = "category"
 	defaultTagBasePath      = "tag"
@@ -49,6 +55,8 @@ type Site struct {
 	Posts map[int]*Post
 	// TermNames maps taxonomy → term slug → display name.
 	TermNames map[string]map[string]string
+	// TermSlugs maps taxonomy → term ID → term slug.
+	TermSlugs map[string]map[int]string
 	// Authors maps user ID → user_nicename, the author archive's slug. A
 	// WXR export has no nicename, so it is made from the login there.
 	Authors map[int]string
@@ -62,6 +70,7 @@ func NewSite() *Site {
 		Options:     map[string]string{},
 		Posts:       map[int]*Post{},
 		TermNames:   map[string]map[string]string{},
+		TermSlugs:   map[string]map[int]string{},
 		Authors:     map[int]string{},
 		AuthorNames: map[int]string{},
 	}
@@ -149,6 +158,47 @@ func (s *Site) AddTermName(taxonomy, slug, name string) {
 	names[slug] = name
 end:
 	return
+}
+
+// AddTermSlug records a term's ID unless one is already known.
+func (s *Site) AddTermSlug(taxonomy string, id int, slug string) {
+	if id == 0 || slug == "" {
+		return
+	}
+	if s.TermSlugs[taxonomy] == nil {
+		s.TermSlugs[taxonomy] = map[int]string{}
+	}
+	if s.TermSlugs[taxonomy][id] == "" {
+		s.TermSlugs[taxonomy][id] = slug
+	}
+}
+
+var (
+	// reMenuLocations is the menus setting inside a theme's settings, which
+	// PHP serialized; reMenuLocation is one location and its menu's ID.
+	reMenuLocations = regexp.MustCompile(`"nav_menu_locations";a:\d+:\{([^{}]*)\}`)
+	reMenuLocation  = regexp.MustCompile(`s:\d+:"([^"]*)";(?:i:|s:\d+:")(\d+)`)
+)
+
+// MenuLocations maps each place the active theme shows a classic menu, such
+// as "primary", to the menu's slug. Only a dump records them.
+func (s *Site) MenuLocations() (locations map[string]string) {
+	var m []string
+	var slug string
+
+	locations = map[string]string{}
+	m = reMenuLocations.FindStringSubmatch(s.Options[themeModsPrefix+s.Options[StylesheetOption]])
+	if m == nil {
+		goto end
+	}
+	for _, loc := range reMenuLocation.FindAllStringSubmatch(m[1], -1) {
+		slug = s.TermSlugs[MenuTaxonomy][atoi(loc[2])]
+		if slug != "" {
+			locations[loc[1]] = slug
+		}
+	}
+end:
+	return locations
 }
 
 // UploadsURLPath is the URL path WordPress serves uploads from, such as

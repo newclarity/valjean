@@ -399,7 +399,7 @@ func addDumpOptions(site *Site, t *sqlTable) {
 
 	for i := range t.Rows {
 		row = t.Row(i)
-		if !containsString(usedOptions, row["option_name"]) {
+		if !containsString(usedOptions, row["option_name"]) && !strings.HasPrefix(row["option_name"], themeModsPrefix) {
 			continue
 		}
 		site.Options[row["option_name"]] = row["option_value"]
@@ -499,6 +499,7 @@ func addDumpTerms(site *Site, dump *sqlDump, prefix string) {
 			continue
 		}
 		site.AddTermName(tax.taxonomy, term.slug, term.name)
+		site.AddTermSlug(tax.taxonomy, tax.termID, term.slug)
 	}
 	t = dump.tables[prefix+termRelationsTable]
 	if t == nil {

@@ -13,11 +13,16 @@ import (
 // bizOptions is a business site's front page and posts page settings.
 const bizOptions = `(3,'show_on_front','page','yes'),(4,'page_on_front','1','yes'),(5,'page_for_posts','2','yes'),(6,'stylesheet','biz','yes'),(7,'blogname','Biz &amp; Co','yes')`
 
+// bizPostsSQL starts every INSERT of posts; the dump reader takes a table's
+// columns to be the same throughout, as mysqldump writes them.
+const bizPostsSQL = `INSERT INTO wp_posts (ID, post_author, post_date, post_date_gmt, post_content, post_title, post_status, post_name, post_parent, guid, post_type, menu_order) VALUES
+`
+
 // bizRow is one published wp_posts row of a test dump.
 func bizRow(id, typ, name, title, content string) string {
 	content = strings.NewReplacer(`\`, `\\`, `'`, `\'`, "\n", `\n`).Replace(content)
 	return "(" + id + ",1,'2020-01-01 00:00:00','2020-01-01 00:00:00','" + content + "','" + title +
-		"','publish','" + name + "',0,'http://b.test/?p=" + id + "','" + typ + "')"
+		"','publish','" + name + "',0,'http://b.test/?p=" + id + "','" + typ + "',0)"
 }
 
 const (
@@ -59,18 +64,16 @@ func bizTheme() []string {
 	}
 }
 
-func buildBizPlan(t *testing.T, config, options string, posts []string) (*Plan, string) {
+func buildBizPlan(t *testing.T, config, options string, posts []string, extra ...string) (*Plan, string) {
 	t.Helper()
 	dir := t.TempDir()
 	dump := `-- MySQL dump
 INSERT INTO wp_options (option_id, option_name, option_value, autoload) VALUES
-(1,'home','http://b.test','yes'),(2,'permalink_structure','/%postname%/','yes')` + options + `;
-INSERT INTO wp_posts (ID, post_author, post_date, post_date_gmt, post_content, post_title, post_status, post_name, post_parent, guid, post_type) VALUES
-` + strings.Join(posts, ",\n") + `;
+(1,'home','http://b.test','yes'),(2,'permalink_structure','/%postname%/','yes')` + options + ";\n" + bizPostsSQL + strings.Join(posts, ",\n") + `;
 INSERT INTO wp_terms VALUES (1,'biz','biz',0),(2,'other','other',0),(3,'Empty','empty',0),(4,'Used','used',0);
 INSERT INTO wp_term_taxonomy VALUES (1,1,'wp_theme','',0,1),(2,2,'wp_theme','',0,1),(3,3,'category','',0,0),(4,4,'category','',0,1);
 INSERT INTO wp_term_relationships VALUES (10,1,0),(11,1,0),(12,1,0),(13,1,0),(14,2,0),(5,4,0);
-`
+` + strings.Join(extra, "\n")
 	for name, text := range map[string]string{
 		"db.sql":    dump,
 		"b.yaml":    "key: b\ndomains: [b.test]\nsources: {dump: db.sql}\n",

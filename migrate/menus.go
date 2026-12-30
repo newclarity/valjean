@@ -119,13 +119,15 @@ func quoted(s string) string {
 // menuSource is one WordPress navigation menu a theme's template shows.
 type menuSource struct {
 	content string
-	slug    string
-	area    string
+	// items are a classic theme's menu, which has no block content.
+	items []*wpsrc.Post
+	slug  string
+	area  string
 }
 
-// findMenus lists the menus the active block theme's header, footer and
-// other parts and templates show, each once. When no header was edited, the
-// theme's own shows the newest menu, as WordPress does.
+// findMenus lists a classic theme's menus, or the ones a block theme's
+// header, footer and other parts and templates show, each once. When no
+// header was edited, the theme's own shows the newest menu, as WordPress does.
 func (p *planner) findMenus(site *wpsrc.Site) (menus []menuSource) {
 	var seen map[*wpsrc.Post]bool
 	var newest *wpsrc.Post
@@ -136,6 +138,7 @@ func (p *planner) findMenus(site *wpsrc.Site) (menus []menuSource) {
 	if !p.theme.used() && hasClassicMenu(site) {
 		// WordPress leaves a block menu behind when a site goes back to a
 		// classic theme.
+		menus = p.classicMenus(site)
 		goto end
 	}
 	for _, post := range site.SortedPosts() {
@@ -212,7 +215,7 @@ func partArea(part *wpsrc.Post) (area string) {
 
 func hasClassicMenu(site *wpsrc.Site) (has bool) {
 	for _, post := range site.Posts {
-		if post.Type == "nav_menu_item" {
+		if post.Type == menuItemType {
 			has = true
 			break
 		}
@@ -220,7 +223,7 @@ func hasClassicMenu(site *wpsrc.Site) (has bool) {
 	return has
 }
 
-// planMenus turns the block theme's menus into Hugo menus. It runs once
+// planMenus turns the WordPress menus into Hugo menus. It runs once
 // every page has its final folder, which the menus refer to.
 func (p *planner) planMenus() (err error) {
 	var h *HugoMenus
@@ -235,7 +238,11 @@ func (p *planner) planMenus() (err error) {
 	b = newMenuBuilder(p)
 	names, perArea = map[string]bool{}, map[string]int{}
 	for _, src := range p.menus {
-		links := b.build(src.content)
+		items := b.items(parseBlocks(src.content))
+		if src.items != nil {
+			items = b.classicItems(src.items)
+		}
+		links := b.build(items)
 		if len(links) == 0 {
 			continue
 		}
@@ -301,7 +308,7 @@ type menuItem struct {
 	children []*menuItem
 }
 
-// menuBuilder turns navigation blocks into menu entries.
+// menuBuilder turns WordPress menus into menu entries.
 type menuBuilder struct {
 	planner *planner
 	key     string
@@ -350,14 +357,12 @@ func newMenuBuilder(p *planner) (b *menuBuilder) {
 	return b
 }
 
-// build returns one menu's entries, each parent before its children.
-func (b *menuBuilder) build(content string) (links []MenuLink) {
+// build flattens one menu's entries, each parent before its children.
+func (b *menuBuilder) build(items []*menuItem) (links []MenuLink) {
 	var names map[string]int
 	var ids map[string]bool
 	var count, flatten func(items []*menuItem, parent string)
-	var items []*menuItem
 
-	items = b.items(parseBlocks(content))
 	names, ids = map[string]int{}, map[string]bool{}
 	count = func(items []*menuItem, _ string) {
 		for _, it := range items {
@@ -419,20 +424,13 @@ func (b *menuBuilder) items(blocks []*block) (items []*menuItem) {
 func (b *menuBuilder) linkItem(bl *block) (it *menuItem) {
 	var target, name string
 	var post *wpsrc.Post
-	var ok bool
 
 	name = bl.text("label")
 	target = bl.text("url")
 	if bl.text("kind") == "post-type" && bl.number("id") != 0 {
 		// WordPress takes a post's URL from its ID; url: may be out of date.
 		post = b.site.Posts[bl.number("id")]
-		target, ok = b.planner.plan.Redirects.IDs[b.key][strconv.Itoa(bl.number("id"))]
-		if post == nil {
-			goto end
-		}
-		if !ok {
-			target = b.unconverted(post)
-		}
+		target = b.postTarget(post)
 		if target == "" {
 			goto end
 		}
@@ -445,12 +443,23 @@ end:
 	return it
 }
 
-// unconverted is the URL of a published post of a type the site file leaves
-// out, or "" for one that WordPress or the site file keeps from visitors.
-func (b *menuBuilder) unconverted(post *wpsrc.Post) (target string) {
+// postTarget is where a post a menu links to is now, its old URL when the
+// site file leaves out its type, or "" for a post that is missing or that
+// WordPress or the site file keeps from visitors.
+func (b *menuBuilder) postTarget(post *wpsrc.Post) (target string) {
+	var ok bool
+
+	if post == nil {
+		goto end
+	}
+	target, ok = b.planner.plan.Redirects.IDs[b.key][strconv.Itoa(post.ID)]
+	if ok {
+		goto end
+	}
 	if post.Status == wpsrc.PublishStatus && !b.planner.homeSite.Spec.ConvertsType(post.Type) {
 		target = b.planner.wpPath(b.site, post)
 	}
+end:
 	return target
 }
 
@@ -463,6 +472,10 @@ func (b *menuBuilder) item(name, target string) (it *menuItem) {
 		target = "#"
 	}
 	target = b.rewrite(target)
+	if strings.HasPrefix(target, "/") {
+		// Link straight to where an old URL, such as a category's, went.
+		target = firstText(b.planner.plan.Redirects.Exact[pathKey(target)], target)
+	}
 	if strings.HasPrefix(target, "/") {
 		ref, ok = b.refs[pathKey(target)]
 	}
