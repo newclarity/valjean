@@ -98,7 +98,7 @@ WXR exports are often incomplete. On real sites they can miss posts, attachments
 - **Lists WordPress filled in itself.** The Latest Posts, Archives, Categories, Tag Cloud and Page List blocks become Hugo shortcodes that Valjean adds to your site, so the lists stay up to date as you write. Latest Comments becomes a fixed list of the newest comments in your export.
 - **Synced patterns and social links.** Valjean puts a synced pattern's content into each page that showed it, and turns Social Icons into a list of links.
 - **Other blocks WordPress filled in itself**, such as a search box, a calendar or an RSS feed, hold no content to convert. `check` names them with a page count, and `-v 2` lists the pages.
-- **Sidebar and footer widgets** belong to the WordPress theme, so Valjean doesn't convert them. `check` lists the widgets in each sidebar, so you know what to put in your Hugo theme. Only a database dump holds them; a WXR export doesn't.
+- **Sidebar and footer widgets.** Valjean turns each sidebar of a classic theme into a Hugo partial, a piece of a theme that you add to a layout. See [Theme notes](#theme-notes). It leaves out the widgets that need WordPress, such as a search box, a calendar or most plugins' widgets, and `check` names them. Only a database dump holds widgets; a WXR export doesn't.
 - **Other shortcodes** (from form plugins and the like) stay in the text. `check` names them with a page count, and `convert` lists every page in `.valjean/unknown-shortcodes.tsv`, so you can write a Hugo shortcode for each or edit the pages.
 
 ## Commands
@@ -357,6 +357,7 @@ Structures using `%post_id%`, `%category%`, `%author%` or a time of day have no 
 | Redirects | `static/redirects.json` always, plus the formats you choose |
 | Media | `static/<original path>` |
 | Every old URL | `.valjean/old-urls.tsv`, which `redirects build` reads |
+| Sidebars and footers | `layouts/partials/valjean/sidebars/<name>.html` (see [Theme notes](#theme-notes)) |
 | Shortcodes for the lists WordPress filled in itself | `layouts/shortcodes/valjean/` (only the ones your pages use; Valjean never overwrites them, so edit them freely) |
 | Reports | `.valjean/url-coverage.tsv`, `.valjean/missing-media.tsv`, `.valjean/renamed-slugs.tsv`, `.valjean/unknown-shortcodes.tsv`, `.valjean/meta-keys.tsv` |
 
@@ -448,6 +449,13 @@ Converted pages keep some HTML: captions, aligned images, tables, embeds, in-pag
 ### Theme notes
 
 - **Images** keep WordPress's alignment classes (`alignleft`, `alignright`, `aligncenter`, `alignnone`), and captions use `wp-caption` and `wp-caption-text`. Style those classes in your theme.
+- **Sidebars**: `check` lists the sidebars your WordPress theme had, with how many widgets each has now. To show one, add its partial to your theme's layout:
+
+  ```go-html-template
+  <aside>{{ partial "valjean/sidebars/sidebar-1.html" . }}</aside>
+  ```
+
+  Each widget keeps WordPress's classes, such as `widget` and `widget-title`, for your CSS. Valjean never overwrites a partial once it exists, so edit it freely. With several site files in one `convert`, the sidebars come from the first.
 - **Galleries** keep WordPress's `gallery` and `gallery-item` classes, and `--columns` holds the number of columns. This CSS shows a gallery as a grid:
 
   ```css

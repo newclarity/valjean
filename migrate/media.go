@@ -310,7 +310,8 @@ end:
 }
 
 // applyOriginals points every link to a resized copy that was replaced by
-// its original at the original: page bodies, featured images and redirects.
+// its original at the original: page bodies, featured images, sidebars and
+// redirects.
 func (plan *Plan) applyOriginals() {
 	var r *strings.Replacer
 	var pairs []string
@@ -334,6 +335,11 @@ func (plan *Plan) applyOriginals() {
 			for i := range img {
 				img[i] = r.Replace(img[i])
 			}
+		}
+	}
+	for _, sidebar := range plan.Sidebars {
+		for _, w := range sidebar.Widgets {
+			w.Body = r.Replace(w.Body)
 		}
 	}
 	for k, to := range plan.Redirects.Exact {

@@ -316,8 +316,10 @@ func (p *planner) planMenus() (err error) {
 	if len(h.Menus) == 0 {
 		goto end
 	}
+	p.menuNames = map[string]string{}
 	for i, name := range nameMenus(built, chosen) {
 		h.Menus[i].Name = name
+		p.menuNames[built[i].slug] = name
 	}
 	h.Action = PermalinksManual
 	h.ConfigFile, text, h.Reason, err = p.plan.findHugoConfig()

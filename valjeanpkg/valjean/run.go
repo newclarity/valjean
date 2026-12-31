@@ -132,6 +132,7 @@ func ReportPlan(w cliutil.Writer, plan *migrate.Plan) (err error) {
 	reportMedia(w, plan)
 	reportPermalinks(w, plan.Permalinks)
 	reportMenus(w, plan.Menus)
+	reportSidebars(w, plan)
 	reportCoverage(w, plan)
 	reportExtensions(w, plan)
 	reportShortcodes(w, plan)
@@ -416,6 +417,20 @@ func reportMenus(w cliutil.Writer, h *migrate.HugoMenus) {
 		w.Printf("menus: %s, not added because %s; -v 2 shows them\n", menuCounts(h), h.Reason)
 		w.V2().Printf("%s\n", strings.TrimSuffix(indent(h.Block()), "\n"))
 	}
+}
+
+// reportSidebars says which sidebars convert writes, and how to show them.
+func reportSidebars(w cliutil.Writer, plan *migrate.Plan) {
+	var parts []string
+
+	for _, sidebar := range plan.Sidebars {
+		parts = append(parts, fmt.Sprintf("%s %d", sidebar.Name, len(sidebar.Widgets)))
+	}
+	if len(parts) == 0 {
+		return
+	}
+	w.Printf("sidebars: %s; convert writes them to %s\n", strings.Join(parts, ", "), migrate.SidebarsPath)
+	w.Printf("  To show one, add it to your theme's layout: %s\n", plan.Sidebars[0].Include())
 }
 
 func menuCounts(h *migrate.HugoMenus) string {

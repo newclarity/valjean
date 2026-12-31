@@ -255,13 +255,22 @@ func fontSize(s, standard string) (size, unit string) {
 
 func (c *converter) pageList(b *block) string {
 	var root string
+	var exclude []int
+	var paths []string
 
+	exclude = idList(b.text("exclude"))
 	for _, e := range c.planner.entries {
-		if e.site == c.entry.site && b.number("parentPageID") == e.post.ID {
+		if e.site != c.entry.site {
+			continue
+		}
+		if b.number("parentPageID") == e.post.ID {
 			root = e.path
 		}
+		if slices.Contains(exclude, e.post.ID) {
+			paths = append(paths, e.path)
+		}
 	}
-	return c.hugoList("page-list", "section", c.section(c.planner.plan.Settings.PagesDir), "root", root)
+	return c.hugoList("page-list", "section", c.section(c.planner.plan.Settings.PagesDir), "root", root, "exclude", strings.Join(paths, ","))
 }
 
 // commentExcerptWords is how much of a comment WordPress's list shows.

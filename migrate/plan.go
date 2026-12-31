@@ -60,6 +60,8 @@ type Plan struct {
 	// ListShortcodes names the Hugo shortcodes the pages use in place of
 	// WordPress's lists.
 	ListShortcodes map[string]bool
+	// Sidebars are the classic theme's sidebars and footers with widgets.
+	Sidebars []*Sidebar
 	// UnknownExtensions are the ones the config names that aren't installed.
 	UnknownExtensions []string
 	// MetaKeys are the postmeta keys on converted posts, most used first.
@@ -183,9 +185,11 @@ type planner struct {
 	// emptyTerms are the old paths, as path keys, of terms no page uses.
 	emptyTerms map[string]bool
 	mediaRE    *mediaMatcher
-	rules      []linkRule
-	pipeline   ShortcodePipeline
-	ctx        context.Context
+	// menuNames maps a WordPress menu's slug to its Hugo menu's name.
+	menuNames map[string]string
+	rules     []linkRule
+	pipeline  ShortcodePipeline
+	ctx       context.Context
 
 	// theme, homeSite and the rest come from planHome.
 	theme    *blockTheme
@@ -287,7 +291,7 @@ func BuildPlan(args PlanArgs) (plan *Plan, err error) {
 	}
 	for _, sp := range plan.Sites {
 		p.redirectTerms(sp)
-		p.reportSidebars(sp)
+		p.planSidebars(sp)
 	}
 	p.redirectFeeds()
 	p.finish()
@@ -297,6 +301,7 @@ func BuildPlan(args PlanArgs) (plan *Plan, err error) {
 		if err != nil {
 			goto end
 		}
+		p.nameSidebarMenus()
 	}
 	p.planShortlinks()
 	p.dropDraftIDs()
@@ -599,6 +604,23 @@ func (p *planner) applyRules(path string) (target string, ok bool) {
 	return target, ok
 }
 
+// newConverter is a converter for one post, or for a sidebar.
+func (p *planner) newConverter(e *planned) (c *converter) {
+	c = &converter{
+		rewrite: p.rewriter(e.site),
+		warn: func(format string, args ...any) {
+			p.problem(e.site.Spec.Key, e.wpPath, format, args...)
+		},
+		planner: p,
+		entry:   e,
+		mapper:  &termMapper{spec: e.site.Spec, site: e.site.Source.Site, names: p.plan.Terms, explicit: p.explicit},
+	}
+	if p.pipeline != nil {
+		c.ext = &extender{ctx: p.ctx, pipeline: p.pipeline, post: vjext.Post{ID: e.post.ID, Type: e.post.Type}, used: p.plan.Extended}
+	}
+	return c
+}
+
 // convertEntry builds one page.
 func (p *planner) convertEntry(e *planned) {
 	var page *Page
@@ -613,18 +635,8 @@ func (p *planner) convertEntry(e *planned) {
 	post = e.post
 	key = e.site.Spec.Key
 	rewrite = p.rewriter(e.site)
-	c = &converter{
-		rewrite: rewrite,
-		warn: func(format string, args ...any) {
-			p.problem(key, e.wpPath, format, args...)
-		},
-	}
-	c.planner, c.entry = p, e
-	if p.pipeline != nil {
-		c.ext = &extender{ctx: p.ctx, pipeline: p.pipeline, post: vjext.Post{ID: post.ID, Type: post.Type}, used: p.plan.Extended}
-	}
-	mapper = &termMapper{spec: e.site.Spec, site: e.site.Source.Site, names: p.plan.Terms, explicit: p.explicit}
-	c.mapper = mapper
+	c = p.newConverter(e)
+	mapper = c.mapper
 	page = &Page{
 		Site:   key,
 		ID:     post.ID,

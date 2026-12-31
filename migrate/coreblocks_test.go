@@ -1,8 +1,10 @@
 package migrate
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -30,7 +32,6 @@ func uploaded(id int, file, title, caption, meta string) corePost {
 const (
 	photoMeta = `a:3:{s:5:"width";i:800;s:6:"height";i:600;s:5:"sizes";a:1:{s:9:"thumbnail";a:3:{s:4:"file";s:13:"a-150x150.jpg";s:5:"width";i:150;s:6:"height";i:150;}}}`
 	songMeta  = `a:1:{s:6:"artist";s:5:"Ada L";}`
-	sidebars  = `a:4:{s:19:"wp_inactive_widgets";a:1:{i:0;s:6:"meta-1";}s:9:"sidebar-1";a:4:{i:0;s:8:"search-2";i:1;s:14:"recent-posts-3";i:2;s:7:"block-4";i:3;s:7:"block-5";}s:6:"footer";a:0:{}s:13:"array_version";i:3;}`
 )
 
 // coreUploads are attached to post 1, in an order the uploads' IDs don't give.
@@ -216,14 +217,112 @@ func TestCoreBlocks(t *testing.T) {
 	}
 }
 
-func TestSidebarsAreReported(t *testing.T) {
-	options := ",(3,'sidebars_widgets'," + sqlText(sidebars) + ",'yes')" +
-		",(4,'widget_recent-posts'," + sqlText(`a:2:{i:3;a:1:{s:5:"title";s:4:"Read";}s:12:"_multiwidget";i:1;}`) + ",'yes')" +
-		",(5,'widget_block'," + sqlText(`a:2:{i:4;a:1:{s:7:"content";s:33:"<h2>New</h2><!-- wp:archives /-->";}i:5;a:1:{s:7:"content";s:18:"<p>Call us.</p>   ";}}`) + ",'yes')"
-	plan := buildCorePlan(t, options, []corePost{{id: 1, typ: "post", name: "p", title: "P"}})
-	want := `the widgets in the WordPress theme's sidebar-1 aren't converted; put what you need in your Hugo theme: Search, Recent Posts "Read", Archives, Block "Call us."`
-	if got := problems(plan); !strings.Contains(got, want) || strings.Contains(got, "Meta") || strings.Contains(got, "footer") {
-		t.Errorf("problems:\n%s\nwant:\n%s", got, want)
+// phpText serializes as PHP does; pairs are keys and values in turn.
+func phpText(v any) string {
+	switch v := v.(type) {
+	case string:
+		return fmt.Sprintf("s:%d:%q;", len(v), rawText(v))
+	case int:
+		return fmt.Sprintf("i:%d;", v)
+	case bool:
+		return map[bool]string{true: "b:1;", false: "b:0;"}[v]
+	case []any:
+		var b strings.Builder
+		for _, item := range v {
+			b.WriteString(phpText(item))
+		}
+		return fmt.Sprintf("a:%d:{%s}", len(v)/2, b.String())
+	}
+	return "N;"
+}
+
+// rawText is text that %q quotes without escaping it, as PHP does.
+type rawText string
+
+func (r rawText) Format(f fmt.State, _ rune) { _, _ = f.Write([]byte(`"` + string(r) + `"`)) }
+
+func TestSidebars(t *testing.T) {
+	options := ""
+	for i, o := range [][2]any{
+		{"sidebars_widgets", []any{
+			"wp_inactive_widgets", []any{0, "meta-1"},
+			"sidebar-1", []any{0, "search-2", 1, "recent-posts-3", 2, "text-2", 3, "text-3", 4, "media_image-2", 5, "media_gallery-2", 6, "media_audio-2", 7, "nav_menu-2", 8, "nav_menu-3", 9, "block-4", 10, "block-5", 11, "gone-7"},
+			"Footer 1", []any{0, "categories-2", 1, "pages-2", 2, "custom_html-2", 3, "archives-2", 4, "tag_cloud-2"},
+			"empty", []any{}, "array_version", 3,
+		}},
+		{"widget_search", []any{2, []any{"title", ""}}},
+		{"widget_recent-posts", []any{3, []any{"title", "Read {{&", "number", 2, "show_date", true}, "_multiwidget", 1}},
+		{"widget_text", []any{2, []any{"title", "", "text", "One\n\nTwo", "filter", true}, 3, []any{"title", "", "text", "Run <code>x</code>", "filter", false}}},
+		{"widget_media_image", []any{2, []any{"title", "", "attachment_id", 10, "size", "thumbnail", "alt", "A barn", "link_url", "http://b.test/p/"}}},
+		{"widget_media_gallery", []any{2, []any{"title", "Pics", "ids", []any{0, 11, 1, 10}, "columns", 2, "size", "full", "link_type", "none"}}},
+		{"widget_media_audio", []any{2, []any{"title", "", "attachment_id", 12, "url", ""}}},
+		{"widget_nav_menu", []any{2, []any{"title", "Go", "nav_menu", 30}, 3, []any{"title", "Lost", "nav_menu", 31}}},
+		{"widget_block", []any{4, []any{"content", "<h2>New</h2><!-- wp:archives /-->"}, 5, []any{"content", "<!-- wp:heading --><h2>Find</h2><!-- /wp:heading --><!-- wp:search /-->"}}},
+		{"widget_categories", []any{2, []any{"title", "", "count", 1}}},
+		{"widget_pages", []any{2, []any{"title", "", "exclude", "4, 5"}}},
+		{"widget_custom_html", []any{2, []any{"title", "", "content", "<b>One</b>\n\ntwo"}}},
+		{"widget_archives", []any{2, []any{"title", "By month"}}},
+		{"widget_tag_cloud", []any{2, []any{"title", "", "taxonomy", "series"}}},
+	} {
+		options += fmt.Sprintf(",(%d,%s,%s,'yes')", i+3, sqlText(o[0].(string)), sqlText(phpText(o[1])))
+	}
+	plan := buildCorePlan(t, options, append(coreUploads(),
+		corePost{id: 1, typ: "post", name: "p", title: "P"},
+		corePost{id: 4, typ: "page", name: "legal", title: "Legal"},
+		corePost{id: 60, typ: "nav_menu_item", name: "60", title: "Home"}),
+		"INSERT INTO wp_postmeta VALUES (90,60,'_menu_item_type','custom'),(91,60,'_menu_item_url','http://b.test/');",
+		"INSERT INTO wp_terms VALUES (30,'Side','side',0),(31,'Lost','lost',0);",
+		"INSERT INTO wp_term_taxonomy VALUES (30,30,'nav_menu','',0,1),(31,31,'nav_menu','',0,0);",
+		"INSERT INTO wp_term_relationships VALUES (60,30,0);")
+	if len(plan.Sidebars) != 2 {
+		t.Fatalf("sidebars = %+v, problems:\n%s", plan.Sidebars, problems(plan))
+	}
+	side, foot := plan.Sidebars[0].Text(), plan.Sidebars[1].Text()
+	for _, want := range []string{
+		`{{ partial "valjean/sidebars/sidebar-1.html" . }}`,
+		"<section class=\"widget widget_recent_entries\">\n<h2 class=\"widget-title\">Read {{ \"{{\" }}&amp;</h2>\n",
+		"{{ site.Home.RenderString (dict \"display\" \"block\") `\n{{< valjean/latest-posts section=\"posts\" count=\"2\" dates=\"true\" >}}\n` }}\n</section>",
+		"`\nOne\n\nTwo\n`",
+		"\"Run `x`\" }}",
+		`<a href="/p/"><img src="/wp-content/uploads/2020/01/a-150x150.jpg" alt="A barn"`,
+		`gallery-columns-2 gallery-size-full`,
+		`<source type="audio/mpeg" src="/wp-content/uploads/2020/01/one.mp3">`,
+		`{{< valjean/menu name="main" >}}`,
+		"## New\n\n{{< valjean/archives",
+	} {
+		if !strings.Contains(side, want) {
+			t.Errorf("no %q in:\n%s", want, side)
+		}
+	}
+	for _, want := range []string{
+		`<h2 class="widget-title">Categories</h2>`, `counts="true"`, `exclude="/legal/"`, "{{ `\n<b>One</b>\n\ntwo\n` | safeHTML }}", `<h2 class="widget-title">By month</h2>`,
+	} {
+		if !strings.Contains(foot, want) {
+			t.Errorf("no %q in:\n%s", want, foot)
+		}
+	}
+	for _, want := range []string{
+		`widgets left out of the WordPress theme's sidebar-1: Search, Search, Gone`,
+		`widgets left out of the WordPress theme's sidebar-1: Navigation Menu "Lost"`,
+		`widgets left out of the WordPress theme's Footer 1: Tag Cloud`,
+	} {
+		if !strings.Contains(problems(plan), want) {
+			t.Errorf("no %q in:\n%s", want, problems(plan))
+		}
+	}
+	for path := range map[string]bool{"a-150x150.jpg": true, "one.mp3": true} {
+		if !slices.ContainsFunc(plan.Media, func(ref *MediaRef) bool { return strings.HasSuffix(ref.Path, path) }) {
+			t.Errorf("%s isn't among the media", path)
+		}
+	}
+	result, err := plan.Write(WriteArgs{Context: t.Context()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"layouts/partials/valjean/sidebars/sidebar-1.html", "layouts/partials/valjean/sidebars/footer-1.html", "layouts/shortcodes/valjean/menu.html"} {
+		if !slices.Contains(result.Files, name) {
+			t.Errorf("%s isn't among %v", name, result.Files)
+		}
 	}
 }
 

@@ -456,10 +456,10 @@
         "the page had a form (block %s), which was left out; link an e-mail address there or use a form service": "inherit",
         "the synced pattern %q had its text changed on this page, but the page has the pattern's own text now": "inherit",
         "the text in the WordPress theme's %s isn't converted; put what you need in your Hugo theme's: %q": "inherit",
-        "the widgets in the WordPress theme's %s aren't converted; put what you need in your Hugo theme: %s": "inherit",
         "trailing key without value": "inherit",
         "two sources of the same kind for one site": "inherit",
         "uploads paths do not make a valid pattern": "inherit",
+        "widgets left out of the WordPress theme's %s: %s": "inherit",
         "writing file": "inherit"
       }
     },
@@ -710,6 +710,7 @@
         "  %s: %s\n    live: %s\n": "inherit",
         "  + %s\n": "inherit",
         "  - %s\n": "inherit",
+        "  To show one, add it to your theme's layout: %s\n": "inherit",
         "  [%s] x%d %s %s\n": "inherit",
         "  adds commands: %s\n": "inherit",
         "  can't be used: %v\n": "inherit",
@@ -821,6 +822,7 @@
         "removed %s\n": "inherit",
         "renamed slugs %d\n": "inherit",
         "shortcodes changed by extensions: %s\n": "inherit",
+        "sidebars: %s; convert writes them to %s\n": "inherit",
         "site file already exists; pass --force to overwrite it": "inherit",
         "the URL conflicts file's choices make the site file invalid": "inherit",
         "the file's header row lacks the column": "inherit",

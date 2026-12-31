@@ -1,0 +1,16 @@
+{{- /* Added by valjean: WordPress's Navigation Menu widget. valjean never
+overwrites this file, so edit it freely.
+  name   the menu in your Hugo config to show, such as "footer" */ -}}
+<ul class="menu">
+{{- partial "inline/valjean-menu.html" (index site.Menus (.Get "name")) }}
+</ul>
+{{- define "partials/inline/valjean-menu.html" }}
+{{- range . }}
+<li><a href="{{ .URL }}">{{ .Name }}</a>
+{{- with .Children }}
+<ul>
+{{- partial "inline/valjean-menu.html" . }}
+</ul>
+{{- end }}</li>
+{{- end }}
+{{- end -}}

@@ -1,9 +1,11 @@
 {{- /* Added by valjean: WordPress's Page List block. valjean never overwrites this
 file, so edit it freely.
   section   the content section your pages are in
-  root      list only the pages under this path, such as "/about/" */ -}}
+  root      list only the pages under this path, such as "/about/"
+  exclude   paths of pages to leave out, such as "/about/,/legal/" */ -}}
 {{- $pages := slice }}{{ $paths := dict -}}
-{{- range (where site.Pages "Section" (.Get "section")).ByTitle }}{{ if .File }}
+{{- $exclude := slice }}{{ with .Get "exclude" }}{{ range split . "," }}{{ $exclude = $exclude | append (relURL .) }}{{ end }}{{ end -}}
+{{- range (where site.Pages "Section" (.Get "section")).ByTitle }}{{ if and .File (not (in $exclude .RelPermalink)) }}
 {{- $pages = $pages | append . }}{{ $paths = merge $paths (dict .RelPermalink true) }}
 {{- end }}{{ end }}
 {{- $root := "/" }}{{ with .Get "root" }}{{ $root = . | relURL }}{{ end -}}
