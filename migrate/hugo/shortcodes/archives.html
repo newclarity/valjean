@@ -1,0 +1,20 @@
+{{- /* Added by valjean: WordPress's Archives block. valjean never overwrites this
+file, so edit it freely.
+  section   the content section your posts are in
+  type      "yearly" for a list of years instead of months
+  counts    "true" to show how many posts each has
+A month links to its archive page if the site has one, and otherwise opens to
+list its posts. */ -}}
+{{- $group := "2006-01" }}{{ $label := "January 2006" }}{{ $path := "/dates/2006/01" -}}
+{{- if eq (.Get "type") "yearly" }}{{ $group = "2006" }}{{ $label = "2006" }}{{ $path = "/dates/2006" }}{{ end -}}
+{{- $counts := .Get "counts" -}}
+<ul class="wp-block-archives">
+{{- range (where site.RegularPages "Section" (.Get "section")).GroupByDate $group }}
+{{- $posts := .Pages }}{{ $date := (index $posts 0).Date }}
+{{- $name := time.Format $label $date }}{{ if $counts }}{{ $name = printf "%s (%d)" $name (len $posts) }}{{ end }}
+<li>
+{{- with site.GetPage ($date.Format $path) }}<a href="{{ .RelPermalink }}">{{ $name }}</a>
+{{- else }}<details><summary>{{ $name }}</summary><ul>{{ range $posts }}<li><a href="{{ .RelPermalink }}">{{ .LinkTitle }}</a></li>{{ end }}</ul></details>
+{{- end }}</li>
+{{- end }}
+</ul>

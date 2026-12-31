@@ -57,7 +57,7 @@ var usedOptions = []string{
 	SiteURLOption, HomeOption, PermalinkOption, CategoryBaseOption,
 	TagBaseOption, UploadPathOption, UploadURLPathOption, PostsPerPageOption,
 	BlogNameOption, ShowOnFrontOption, PageOnFrontOption, PageForPostsOption,
-	StylesheetOption,
+	StylesheetOption, SidebarsOption,
 }
 
 // LoadDumpArgs configures LoadDump.
@@ -396,7 +396,8 @@ func addDumpOptions(site *Site, t *sqlTable) {
 
 	for i := range t.Rows {
 		row = t.Row(i)
-		if !containsString(usedOptions, row["option_name"]) && !strings.HasPrefix(row["option_name"], themeModsPrefix) {
+		if !containsString(usedOptions, row["option_name"]) && !strings.HasPrefix(row["option_name"], themeModsPrefix) &&
+			!strings.HasPrefix(row["option_name"], WidgetOptionPrefix) {
 			continue
 		}
 		site.Options[row["option_name"]] = row["option_value"]

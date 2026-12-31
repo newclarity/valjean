@@ -57,6 +57,9 @@ type Plan struct {
 	Extended map[string]int
 	// DroppedBlocks are the blocks that left nothing to convert, by page.
 	DroppedBlocks []DroppedBlock
+	// ListShortcodes names the Hugo shortcodes the pages use in place of
+	// WordPress's lists.
+	ListShortcodes map[string]bool
 	// UnknownExtensions are the ones the config names that aren't installed.
 	UnknownExtensions []string
 	// MetaKeys are the postmeta keys on converted posts, most used first.
@@ -218,6 +221,8 @@ func BuildPlan(args PlanArgs) (plan *Plan, err error) {
 		Redirects: newRedirects(),
 		Months:    map[string]bool{},
 		Extended:  map[string]int{},
+
+		ListShortcodes: map[string]bool{},
 	}
 	p = &planner{
 		plan:       plan,
@@ -282,6 +287,7 @@ func BuildPlan(args PlanArgs) (plan *Plan, err error) {
 	}
 	for _, sp := range plan.Sites {
 		p.redirectTerms(sp)
+		p.reportSidebars(sp)
 	}
 	p.redirectFeeds()
 	p.finish()
@@ -613,10 +619,12 @@ func (p *planner) convertEntry(e *planned) {
 			p.problem(key, e.wpPath, format, args...)
 		},
 	}
+	c.planner, c.entry = p, e
 	if p.pipeline != nil {
 		c.ext = &extender{ctx: p.ctx, pipeline: p.pipeline, post: vjext.Post{ID: post.ID, Type: post.Type}, used: p.plan.Extended}
 	}
 	mapper = &termMapper{spec: e.site.Spec, site: e.site.Source.Site, names: p.plan.Terms, explicit: p.explicit}
+	c.mapper = mapper
 	page = &Page{
 		Site:   key,
 		ID:     post.ID,

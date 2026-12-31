@@ -191,3 +191,30 @@ func TestExtendRequest(t *testing.T) {
 		t.Errorf("request %+v\nwant    %+v", seen, want)
 	}
 }
+
+func TestExtendMedia(t *testing.T) {
+	const src, own = `A. [audio mp3="http://other.test/x.mp3"] B.`, `<source type="audio/mpeg" src="http://other.test/x.mp3"></audio>`
+	for _, tt := range []struct {
+		name string
+		p    fakePipeline
+		want string
+	}{
+		{"changed", fakePipeline{"audio": func(req vjext.ShortcodeRequest) (vjext.ShortcodeResponse, error) {
+			return vjext.Markdown(req.Output + "\n<!-- seen -->"), nil
+		}}, own + "\n<!-- seen -->"},
+		{"unchanged", fakePipeline{"audio": func(vjext.ShortcodeRequest) (vjext.ShortcodeResponse, error) { return vjext.Unchanged(), nil }}, own + "\n\nB."},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			c := &converter{
+				rewrite: mustHosts(t, "example.test").rewriteForTest,
+				warn:    func(format string, args ...any) { t.Errorf(format, args...) },
+				ext:     &extender{ctx: t.Context(), pipeline: tt.p, post: vjext.Post{ID: 7, Type: "post"}, used: map[string]int{}},
+				planner: &planner{},
+				entry:   &planned{},
+			}
+			if got := c.convertContent(src); !strings.Contains(got, tt.want) {
+				t.Errorf("got:\n%s\nwant:\n%s", got, tt.want)
+			}
+		})
+	}
+}

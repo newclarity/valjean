@@ -66,7 +66,7 @@ end:
 	return paths
 }
 
-var mediaExts = `jpe?g|png|gif|webp|svg|bmp|ico|tiff?|avif|pdf|zip|gz|tgz|mp3|m4a|wav|ogg|mp4|m4v|mov|webm|avi|docx?|xlsx?|pptx?|odt|ods|txt|csv|swf`
+var mediaExts = `jpe?g|png|gif|webp|svg|bmp|ico|tiff?|avif|pdf|zip|gz|tgz|mp3|m4a|wav|ogg|oga|flac|mp4|m4v|mov|webm|ogv|flv|avi|docx?|xlsx?|pptx?|odt|ods|txt|csv|swf`
 
 // mediaMatcher finds site-relative media links in converted content.
 type mediaMatcher struct {

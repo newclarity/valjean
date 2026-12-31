@@ -1,0 +1,27 @@
+{{- /* Added by valjean: WordPress's Page List block. valjean never overwrites this
+file, so edit it freely.
+  section   the content section your pages are in
+  root      list only the pages under this path, such as "/about/" */ -}}
+{{- $pages := slice }}{{ $paths := dict -}}
+{{- range (where site.Pages "Section" (.Get "section")).ByTitle }}{{ if .File }}
+{{- $pages = $pages | append . }}{{ $paths = merge $paths (dict .RelPermalink true) }}
+{{- end }}{{ end }}
+{{- $root := "/" }}{{ with .Get "root" }}{{ $root = . | relURL }}{{ end -}}
+{{- /* A page goes under the page whose path starts its own. */ -}}
+{{- $under := dict -}}
+{{- range $page := $pages }}
+{{- $parent := path.Dir (strings.TrimSuffix "/" .RelPermalink) }}
+{{- if ne $parent "/" }}{{ $parent = printf "%s/" $parent }}{{ end }}
+{{- if not (index $paths $parent) }}{{ $parent = "/" }}{{ end }}
+{{- $under = merge $under (dict $parent ((index $under $parent | default slice) | append $page)) }}
+{{- end -}}
+{{- partial "inline/valjean-page-list.html" (dict "under" $under "root" $root "class" "wp-block-page-list") -}}
+{{- define "partials/inline/valjean-page-list.html" }}
+{{- $under := .under }}{{ with index $under .root }}
+<ul{{ with $.class }} class="{{ . }}"{{ end }}>
+{{- range . }}
+<li><a href="{{ .RelPermalink }}">{{ .LinkTitle }}</a>{{ partial "inline/valjean-page-list.html" (dict "under" $under "root" .RelPermalink) }}</li>
+{{- end }}
+</ul>
+{{- end }}
+{{- end -}}

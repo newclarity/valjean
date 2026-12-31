@@ -1,0 +1,20 @@
+{{- /* Added by valjean: WordPress's Latest Posts block. valjean never overwrites
+this file, so edit it freely.
+  section   the content section your posts are in
+  count     how many posts to list
+  by        "title" to sort by title instead of date
+  order     "asc" for the oldest, or A, first
+  taxonomy, terms   list only posts with one of these terms, such as "news,tips"
+  dates, authors, summaries   "true" to show them */ -}}
+{{- $posts := where site.RegularPages "Section" (.Get "section") -}}
+{{- with .Get "terms" }}{{ $posts = where $posts (printf "Params.%s" ($.Get "taxonomy")) "intersect" (split . ",") }}{{ end -}}
+{{- if eq (.Get "by") "title" }}{{ $posts = $posts.ByTitle }}{{ else }}{{ $posts = $posts.ByDate }}{{ end -}}
+{{- if ne (.Get "order") "asc" }}{{ $posts = $posts.Reverse }}{{ end -}}
+<ul class="wp-block-latest-posts">
+{{- range first (int (.Get "count")) $posts }}
+<li><a href="{{ .RelPermalink }}">{{ .LinkTitle }}</a>
+{{- if $.Get "authors" }}{{ with .Params.author }} by {{ . }}{{ end }}{{ end }}
+{{- if $.Get "dates" }} <time datetime="{{ .Date.Format "2006-01-02" }}">{{ .Date | time.Format ":date_long" }}</time>{{ end }}
+{{- if $.Get "summaries" }}{{ with .Description }}<p>{{ . }}</p>{{ end }}{{ end }}</li>
+{{- end }}
+</ul>

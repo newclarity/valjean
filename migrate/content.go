@@ -28,6 +28,11 @@ type converter struct {
 	ext *extender
 	// unconverted is the post once extensions have taken their shortcodes out.
 	unconverted string
+	// planner, entry and mapper give the site around the post, for what shows
+	// more than its own text. All are nil without a site.
+	planner *planner
+	entry   *planned
+	mapper  *termMapper
 }
 
 var (
@@ -47,7 +52,7 @@ var (
 	reFootnotes  = regexp.MustCompile(`(?s)\[footnotes\](.*?)\[/footnotes\]`)
 	reFnDef      = regexp.MustCompile(`(?m)^\s*\[\^([\w-]+)\]:\s*`)
 	reFnRef      = regexp.MustCompile(`\[\^([\w-]+)\]`)
-	reCaption    = regexp.MustCompile(`(?s)\[caption([^\]]*)\](.*?)\[/caption\]`)
+	reCaption    = regexp.MustCompile(`(?s)\[(?:wp_)?caption(\s[^\]]*)?\](.*?)\[/(?:wp_)?caption\]`)
 	reImgOrLink  = regexp.MustCompile(`(?s)^\s*((?:<a[^>]*>)?\s*<img[^>]*>\s*(?:</a>)?)(.*)$`)
 	reRaw        = regexp.MustCompile(`(?is)<(iframe|object|embed|script|table|details|video|audio|form|dl)\b.*?</(?:iframe|object|embed|script|table|details|video|audio|form|dl)>`)
 	reBlankLn    = regexp.MustCompile(`\n\s*\n`)
@@ -72,6 +77,8 @@ func (c *converter) convertContent(src string) (out string) {
 	var gutenberg bool
 
 	h = strings.ReplaceAll(src, "\r\n", "\n")
+	h = c.expandPatterns(h, 0)
+	h = c.convertBlocks(h)
 	// Extensions first, so they get a shortcode's content as it was.
 	h = c.extendShortcodes(h, 0)
 	c.unconverted = h
@@ -209,8 +216,13 @@ func (c *converter) footnotes(h string) (out string, fnDefs []string) {
 // inline floated figure when the caption is aligned left or right.
 func (c *converter) caption(m string) (out string) {
 	var cm, im, t []string
-	var inner, fig, img, align string
+	var inner, fig, img, align, name string
+	var a map[string]string
 
+	name = "caption"
+	if strings.HasPrefix(m, "[wp_") {
+		name = "wp_caption"
+	}
 	cm = reCaption.FindStringSubmatch(m)
 	inner = cm[2]
 	fig = inner
@@ -220,6 +232,11 @@ func (c *converter) caption(m string) (out string) {
 		goto end
 	}
 	img = strings.TrimSpace(im[1])
+	// WordPress before 3.4 kept the caption's text in an attribute.
+	a, _ = parseAttributes(cm[1])
+	if a["caption"] != "" {
+		im[2] = a["caption"]
+	}
 	t = reImgTag.FindStringSubmatch(img)
 	if t != nil {
 		img = imgHTML(t[1], t[2]+t[4], "")
@@ -235,7 +252,7 @@ func (c *converter) caption(m string) (out string) {
 	fig = `<figure class="wp-caption align` + align + `">` + img + "<figcaption>" + strings.TrimSpace(im[2]) + "</figcaption></figure>"
 	out = c.hold(collapse(c.rewriteLinks(fig)))
 end:
-	return c.extendOwn(shortcode{name: "caption", attrs: cm[1], content: cm[2], source: m}, out)
+	return c.extendOwn(shortcode{name: name, attrs: cm[1], content: cm[2], source: m}, out)
 }
 
 // restoreBlocks puts held blocks back, keeping list/blockquote indentation.

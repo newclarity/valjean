@@ -39,7 +39,7 @@ const (
 <!-- wp:template-part {"slug":"footer"} /-->`
 	bizForm = `<!-- wp:paragraph --><p>Write to us.</p><!-- /wp:paragraph -->
 <!-- wp:jetpack/contact-form {"to":"x@b.test"} --><div><!-- wp:jetpack/field-name {"required":true} /--></div><!-- /wp:jetpack/contact-form -->
-<!-- wp:latest-posts /-->`
+<!-- wp:search /-->`
 )
 
 func bizPosts() []string {
@@ -178,7 +178,7 @@ func TestFormAndDroppedBlocksAreReported(t *testing.T) {
 		t.Errorf("%d form warnings, want 1:\n%s", n, problems(plan))
 	}
 	names, pages := plan.DroppedBlockSummary()
-	if len(names) != 1 || pages["latest-posts"] != 1 {
+	if len(names) != 1 || pages["search"] != 1 {
 		t.Errorf("dropped blocks = %v %v", names, pages)
 	}
 	for _, kept := range []string{

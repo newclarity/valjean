@@ -70,28 +70,37 @@ func (c *converter) extends(name string) bool {
 	return c.ext != nil && c.ext.pipeline.Handles(name)
 }
 
-// extendShortcodes converts the shortcodes that extensions handle and Valjean
-// doesn't. One that no extension converts stays as it is, and so does one
+// extendShortcodes converts mediaShortcodes and the shortcodes that only
+// extensions handle. One that nothing converts stays as it is, and so does one
 // shown as code.
 func (c *converter) extendShortcodes(h string, depth int) string {
 	var b strings.Builder
 	var code [][]int
 	var pos int
 
-	if c.ext == nil || depth > maxNesting {
+	if c.ext == nil && c.planner == nil || depth > maxNesting {
 		return h
 	}
 	code = codeSpans(h)
 	for {
 		var sc shortcode
 		var out ShortcodeOutput
+		var own string
 		var ok bool
 
 		sc, ok = c.nextShortcode(h, pos, code)
 		if !ok {
 			break
 		}
-		out = c.runPipeline(sc, "")
+		own = c.ownShortcode(sc)
+		if c.extends(sc.name) {
+			out = c.runPipeline(sc, own)
+		}
+		if own != "" && (out.Output == "" || !out.extended()) {
+			b.WriteString(h[pos:sc.start] + c.hold(own))
+			pos = sc.end
+			continue
+		}
 		if out.Output == "" {
 			// Not converted: look inside it.
 			b.WriteString(h[pos:sc.tagEnd])
@@ -118,7 +127,7 @@ type shortcode struct {
 }
 
 // nextShortcode finds the first shortcode at or after pos that an extension
-// handles.
+// or mediaShortcodes handles.
 func (c *converter) nextShortcode(h string, pos int, code [][]int) (sc shortcode, ok bool) {
 	var m []int
 
@@ -132,7 +141,7 @@ func (c *converter) nextShortcode(h string, pos int, code [][]int) (sc shortcode
 			sc.attrs = h[pos+m[4] : pos+m[5]]
 		}
 		pos = sc.tagEnd
-		if convertedShortcodes[sc.name] || !c.extends(sc.name) || within(code, sc.start) || escaped(h, sc) || insideTag(h, sc.start) {
+		if convertedShortcodes[sc.name] || !c.extends(sc.name) && !c.converts(sc.name) || within(code, sc.start) || escaped(h, sc) || insideTag(h, sc.start) {
 			continue
 		}
 		sc.findEnd(h, code)

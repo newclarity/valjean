@@ -1,0 +1,9 @@
+{{- /* Added by valjean: WordPress's Categories block. valjean never overwrites
+this file, so edit it freely.
+  taxonomy   the taxonomy to list, such as "categories"
+  counts     "true" to show how many pages each term has */ -}}
+<ul class="wp-block-categories">
+{{- with index site.Taxonomies (.Get "taxonomy") }}{{ range .Alphabetical }}
+<li><a href="{{ .Page.RelPermalink }}">{{ .Page.LinkTitle }}</a>{{ if $.Get "counts" }} ({{ .Count }}){{ end }}</li>
+{{- end }}{{ end }}
+</ul>

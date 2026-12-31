@@ -1,0 +1,19 @@
+{{- /* Added by valjean: WordPress's Tag Cloud block. valjean never overwrites this
+file, so edit it freely.
+  taxonomy   the taxonomy to show, such as "tags"
+  count      how many terms to show, the most used first
+  counts     "true" to show how many pages each term has
+  smallest, largest, unit   the font sizes, such as 8, 22 and "pt" */ -}}
+{{- $smallest := float (.Get "smallest") }}{{ $range := sub (float (.Get "largest")) $smallest }}{{ $unit := .Get "unit" -}}
+<p class="wp-block-tag-cloud">
+{{- with index site.Taxonomies (.Get "taxonomy") }}
+{{- $top := first (int ($.Get "count")) .ByCount }}
+{{- $names := slice }}{{ $most := 1 }}{{ $least := 0 }}
+{{- range $i, $t := $top }}{{ $names = $names | append .Name }}{{ if eq $i 0 }}{{ $most = .Count }}{{ end }}{{ $least = .Count }}{{ end }}
+{{- $spread := math.Max 1 (sub $most $least) }}
+{{- range .Alphabetical }}{{ if in $names .Name }}
+{{- $size := add $smallest (mul $range (div (float (sub .Count $least)) $spread)) }}
+<a href="{{ .Page.RelPermalink }}" style="{{ printf "font-size: %.1f%s" $size $unit | safeCSS }}">{{ .Page.LinkTitle }}{{ if $.Get "counts" }} ({{ .Count }}){{ end }}</a>
+{{- end }}{{ end }}
+{{- end }}
+</p>

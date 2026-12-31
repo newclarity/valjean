@@ -87,15 +87,19 @@ WXR exports are often incomplete. On real sites they can miss posts, attachments
 ## Content
 
 - **Markdown with some HTML.** Posts from the classic editor and from Gutenberg become Markdown. Tables, iframes, aligned images and captions stay as HTML (see [Hugo settings](#hugo-settings-the-output-needs)). WordPress's automatic paragraphs are applied to classic posts.
-- **Captions.** `[caption]` and Gutenberg's captioned image blocks come out the same way.
+- **Captions.** `[caption]`, its older name `[wp_caption]` and Gutenberg's captioned image blocks come out the same way.
+- **Galleries, audio, video and playlists.** Valjean converts WordPress's own `[gallery]`, `[audio]`, `[video]` and `[playlist]` shortcodes to plain HTML that needs no JavaScript. As in WordPress, a shortcode that names no files shows the ones attached to its post. `[video]` with a YouTube or Vimeo URL becomes Hugo's shortcode for it. See [Theme notes](#theme-notes) for the gallery's CSS.
 - **Code blocks** become fenced blocks with their language, whichever highlighter wrote them: `<pre lang="x">`, `[code]` and `[sourcecode]`, Prism and highlight.js (`language-x`, `lang-x`), SyntaxHighlighter (`brush: x`, `[php]`, `[css]` and its other language shortcodes, and its Gutenberg block), and Crayon (`lang:x`, `[crayon lang="x"]`). A code block whose class names no language Valjean knows is reported.
 - **Embeds.** A YouTube, Vimeo, X (Twitter), Instagram or GitHub Gist URL alone on its line, in `[embed]`, or in a Gutenberg embed block becomes Hugo's shortcode for it (a `<script>` tag for a gist, since Hugo dropped its gist shortcode). Any other URL stays as it is.
 - **Footnotes and anchors.** `[footnotes]` blocks become Goldmark footnotes. Elements with an `id` keep an anchor, so in-page links and hand-made footnote lists still work.
 - **Cleanup.** Gutenberg block comments, empty paragraphs, style-only spans, and entities double-encoded by old imports (`&amp;#8217;`) in titles, excerpts and term names are removed or fixed.
 - **Summaries.** The first `<!--more-->` stays as Hugo's summary divider, and a post's excerpt becomes both its `description:` and its `summary:`.
 - **Forms.** A static site can't receive a form, so a form plugin's block is left out and `check` names each page that had one. Link an e-mail address there, or use a form service. A form plugin's shortcode stays in the text, like any other shortcode.
-- **Blocks WordPress filled in itself**, such as the latest posts, a search box or a synced pattern, hold no content to convert. `check` names them with a page count, and `-v 2` lists the pages.
-- **Other shortcodes** (`[gallery]`, form plugins and the like) stay in the text. `check` names them with a page count, and `convert` lists every page in `.valjean/unknown-shortcodes.tsv`, so you can write a Hugo shortcode for each or edit the pages.
+- **Lists WordPress filled in itself.** The Latest Posts, Archives, Categories, Tag Cloud and Page List blocks become Hugo shortcodes that Valjean adds to your site, so the lists stay up to date as you write. Latest Comments becomes a fixed list of the newest comments in your export.
+- **Synced patterns and social links.** Valjean puts a synced pattern's content into each page that showed it, and turns Social Icons into a list of links.
+- **Other blocks WordPress filled in itself**, such as a search box, a calendar or an RSS feed, hold no content to convert. `check` names them with a page count, and `-v 2` lists the pages.
+- **Sidebar and footer widgets** belong to the WordPress theme, so Valjean doesn't convert them. `check` lists the widgets in each sidebar, so you know what to put in your Hugo theme. Only a database dump holds them; a WXR export doesn't.
+- **Other shortcodes** (from form plugins and the like) stay in the text. `check` names them with a page count, and `convert` lists every page in `.valjean/unknown-shortcodes.tsv`, so you can write a Hugo shortcode for each or edit the pages.
 
 ## Commands
 
@@ -353,6 +357,7 @@ Structures using `%post_id%`, `%category%`, `%author%` or a time of day have no 
 | Redirects | `static/redirects.json` always, plus the formats you choose |
 | Media | `static/<original path>` |
 | Every old URL | `.valjean/old-urls.tsv`, which `redirects build` reads |
+| Shortcodes for the lists WordPress filled in itself | `layouts/shortcodes/valjean/` (only the ones your pages use; Valjean never overwrites them, so edit them freely) |
 | Reports | `.valjean/url-coverage.tsv`, `.valjean/missing-media.tsv`, `.valjean/renamed-slugs.tsv`, `.valjean/unknown-shortcodes.tsv`, `.valjean/meta-keys.tsv` |
 
 Front matter holds `title`, `date` (with the post's original UTC offset), `lastmod` (when the post was edited after it was published), `author` (see [Site file](#site-file)), `url` (the WordPress permalink, unless the [permalinks](#permalinks) rule gives the same URL), `description` and `summary` (the excerpt), `images` (the featured image), fields from `meta:`, one list per taxonomy, `aliases`, `draft`, and `wp_site`, `wp_id`, `wp_guid` (the ID WordPress's feed gave the post), `wp_type` and `wp_comments` (the approved comment count). Fields from an item's `front_matter` are added after these, and config's `front_matter` settings apply last.
@@ -443,6 +448,14 @@ Converted pages keep some HTML: captions, aligned images, tables, embeds, in-pag
 ### Theme notes
 
 - **Images** keep WordPress's alignment classes (`alignleft`, `alignright`, `aligncenter`, `alignnone`), and captions use `wp-caption` and `wp-caption-text`. Style those classes in your theme.
+- **Galleries** keep WordPress's `gallery` and `gallery-item` classes, and `--columns` holds the number of columns. This CSS shows a gallery as a grid:
+
+  ```css
+  .gallery { display: grid; gap: 1rem; grid-template-columns: repeat(var(--columns, 3), 1fr); }
+  .gallery-item { margin: 0; }
+  .gallery-item img { width: 100%; height: auto; }
+  ```
+
 - **Comments**: each `comments.json` lists a post's approved comments as `{id, parent, depth, author, url, date, kind, html}`, in reading order: oldest first, each reply right after the comment it answers. `convert` also writes `layouts/partials/valjean/comments.html`, which shows them read-only with replies indented and `#comment-123` anchors, so old links to a comment still land on it. Add `{{ partial "valjean/comments.html" . }}` to your single-page layout. Valjean never overwrites the partial once it exists, so edit it freely.
 - **Feeds**: feed readers know each post by the GUID in WordPress's feed, usually `http://example.com/?p=123`. If Hugo's feed gives the post a different GUID, subscribers see every old post again as new. To keep the old GUIDs, copy Hugo's [built-in RSS template](https://github.com/gohugoio/hugo/blob/master/tpl/tplimpl/embedded/templates/rss.xml) to `layouts/rss.xml` and replace its `<guid>{{ .Permalink }}</guid>` line with:
 

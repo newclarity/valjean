@@ -199,7 +199,6 @@ func plainText(src string) string {
 // besides the site's name and menus, since the Hugo theme's won't.
 func (p *planner) reportSharedParts() {
 	var text string
-	var r []rune
 
 	for _, slug := range p.theme.partSlugs {
 		if !isSharedPart(slug) {
@@ -209,11 +208,7 @@ func (p *planner) reportSharedParts() {
 		if text == "" {
 			continue
 		}
-		r = []rune(text)
-		if len(r) > excerptLen {
-			text = string(r[:excerptLen]) + "…"
-		}
-		p.problem(p.homeSite.Spec.Key, "", "the text in the WordPress theme's %s isn't converted; put what you need in your Hugo theme's: %q", slug, text)
+		p.problem(p.homeSite.Spec.Key, "", "the text in the WordPress theme's %s isn't converted; put what you need in your Hugo theme's: %q", slug, shorten(text))
 	}
 }
 

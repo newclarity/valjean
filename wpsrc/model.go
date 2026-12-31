@@ -40,6 +40,10 @@ const (
 	PageOnFrontOption   = "page_on_front"
 	PageForPostsOption  = "page_for_posts"
 	StylesheetOption    = "stylesheet"
+	// SidebarsOption lists each sidebar's widgets, and WidgetOptionPrefix and
+	// a kind of widget make the option that holds their settings.
+	SidebarsOption     = "sidebars_widgets"
+	WidgetOptionPrefix = "widget_"
 	// themeModsPrefix and the active theme's name make the option that holds
 	// its settings, among them where its menus go.
 	themeModsPrefix         = "theme_mods_"

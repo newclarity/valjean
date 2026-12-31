@@ -180,6 +180,10 @@ func (plan *Plan) Write(args WriteArgs) (result *WriteResult, err error) {
 	if err != nil {
 		goto end
 	}
+	err = plan.writeListShortcodes(result)
+	if err != nil {
+		goto end
+	}
 	err = plan.writeReports(result)
 end:
 	return result, err
