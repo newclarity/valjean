@@ -28,62 +28,40 @@ type StarterArgs struct {
 	DNS string
 }
 
-// Starter returns the text of a commented starter site file.
+// Starter returns the text of a starter site file: what every site needs, and
+// nothing about settings that only some do, which are in the README.
 func Starter(args StarterArgs) string {
 	var b strings.Builder
 
-	b.WriteString("# valjean site file. Edit it, then run `valjean check` and `valjean convert`\n")
-	b.WriteString("# with this file's name. Every key is documented in the valjean README.\n\n")
-	fmt.Fprintf(&b, "key: %s\n", yamlScalar(args.Key))
-	b.WriteString("# Every host the site was served from; the first is where missing media is\n")
-	b.WriteString("# downloaded from. Links to any of them become site-relative.\n")
+	b.WriteString("# What Valjean knows about your WordPress site. Check the domains, categories\n")
+	b.WriteString("# and tags, then run `valjean check` with this file's name.\n")
+	b.WriteString("# Everything else you can set: https://github.com/newclarity/valjean#site-file\n\n")
+	fmt.Fprintf(&b, "key: %s\n\n", yamlScalar(args.Key))
+	b.WriteString("# Every address the site has had, the current one first.\n")
 	b.WriteString("domains:\n")
 	for _, d := range args.Domains {
 		fmt.Fprintf(&b, "  - %s\n", yamlScalar(d))
 	}
+	b.WriteString("\n# Your WordPress export, database dump or both.\n")
 	b.WriteString("sources:\n")
-	writeOptional(&b, "  ", "wxr", args.WXR, "path/to/export.xml")
-	writeOptional(&b, "  ", "dump", args.Dump, "path/to/database.sql")
-	writeOptional(&b, "  ", "table_prefix", args.TablePrefix, "wp_")
-	b.WriteString("  # A copy of the old web root; media is copied from here, else downloaded.\n")
-	b.WriteString("  # docroot: path/to/public_html\n")
-	b.WriteString("# post_types: [post, page]\n\n")
+	writeSource(&b, "wxr", args.WXR)
+	writeSource(&b, "dump", args.Dump)
+	writeSource(&b, "table_prefix", args.TablePrefix)
+	b.WriteString("\n")
 	writeTaxonomies(&b, args)
-	b.WriteString("# author: is written for sites with more than one author, from the display name.\n")
-	b.WriteString("# authors: sets the name by nicename (the slug in /author/x/), and turns author: on.\n")
-	b.WriteString("# authors:\n#   jane-doe: Jane Doe\n\n")
-	b.WriteString("# Postmeta copied into front matter: meta key: front matter field (empty keeps the key).\n")
-	b.WriteString("# convert lists the keys your posts have in .valjean/meta-keys.tsv.\n")
-	b.WriteString("# meta:\n#   _yoast_wpseo_metadesc: description\n#   subtitle: \"\"\n\n")
-	b.WriteString("# Terms added to every item from this site, by Hugo taxonomy.\n")
-	b.WriteString("# add_terms:\n#   categories: [archive]\n\n")
 	if args.UndashedCount > 0 {
-		fmt.Fprintf(&b, "# %d post(s) have slugs that are their title with the dashes squeezed out.\n", args.UndashedCount)
-		b.WriteString("# redash gives them dashed slugs and keeps the old URLs as aliases.\n")
+		fmt.Fprintf(&b, "# %d post(s) have slugs that lost their dashes. true puts the dashes back and\n", args.UndashedCount)
+		b.WriteString("# redirects the old URLs.\n")
+		fmt.Fprintf(&b, "slugs:\n  redash: %t\n\n", args.Redash)
 	}
-	fmt.Fprintf(&b, "slugs:\n  redash: %t\n\n", args.Redash)
-	b.WriteString("# Exceptions for single posts or pages, by their WordPress path.\n")
-	b.WriteString("# items:\n")
-	b.WriteString("#   - path: /about/\n#     action: draft            # or skip, or redirect (with to:)\n")
-	b.WriteString("#   - path: /2010/hello-world/\n#     terms:\n#       categories: {add: [news], remove: [uncategorized]}\n\n")
-	b.WriteString("# Redirects from outside WordPress.\n")
-	b.WriteString("# redirects:\n#   exact: {/old-page/: /new-page/}\n")
-	b.WriteString("#   rules: [{from: '^/blog/(.*)$', to: '/$1'}]\n")
-	b.WriteString("#   files: [{path: old-urls.tsv, old: old, new: new}]\n")
-	b.WriteString("#   # For `valjean redirects build`; see the README.\n")
-	b.WriteString("#   old_urls: [{path: logged-paths.txt}]\n\n")
 	b.WriteString(args.DNS)
-	b.WriteString("# Real 301 redirects at Cloudflare for the old URLs; see the README.\n")
-	b.WriteString("# services:\n#   bulk_redirects:\n#     file: .valjean/redirect-list.tsv\n")
 	return b.String()
 }
 
-func writeOptional(b *strings.Builder, indent, key, value, example string) {
-	if value == "" {
-		fmt.Fprintf(b, "%s# %s: %s\n", indent, key, example)
-		return
+func writeSource(b *strings.Builder, key, value string) {
+	if value != "" {
+		fmt.Fprintf(b, "  %s: %s\n", key, yamlScalar(value))
 	}
-	fmt.Fprintf(b, "%s%s: %s\n", indent, key, yamlScalar(value))
 }
 
 func writeTaxonomies(b *strings.Builder, args StarterArgs) {
@@ -91,10 +69,11 @@ func writeTaxonomies(b *strings.Builder, args StarterArgs) {
 	var slugs []string
 	var counts map[string]int
 
-	b.WriteString("# Each WordPress taxonomy, the Hugo taxonomy it becomes, and its terms.\n")
-	b.WriteString("# Map an old slug to a new slug, to several ([a, b]), to another taxonomy\n")
-	b.WriteString("# (tags:b), or to [] to drop it. Unlisted terms keep their slug, so delete\n")
-	b.WriteString("# the lines you don't change. names: gives display names to new slugs.\n")
+	if len(args.Terms) == 0 {
+		return
+	}
+	b.WriteString("# Your categories and tags, as old: new. Change the right side to rename one,\n")
+	b.WriteString("# or make it [] to drop it.\n")
 	b.WriteString("taxonomies:\n")
 	for name := range args.Terms {
 		names = append(names, name)

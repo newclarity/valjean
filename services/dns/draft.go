@@ -67,16 +67,16 @@ var readyMades = []readyMade{
 	{"docs", CNAME, "docs.example.net", "documentation or a help center", named("docs", "help", "support")},
 	{"booking", CNAME, "booking.example.net", "a booking or appointment service", named("booking", "book")},
 	{"status", CNAME, "status.example.net", "a status page", named("status")},
-	{"selector._domainkey", TXT, "v=DKIM1; k=rsa; p=...", "DKIM signs the email you send; your email provider gives the name and value", Record.IsDKIM},
-	{"_dmarc", TXT, "v=DMARC1; p=none", "DMARC: anyone who sends email from the domain needs one", Record.IsDMARC},
-	{"k2._domainkey", CNAME, "dkim2.mcsv.net", "Mailchimp newsletters; it also needs k3 and dkim3.mcsv.net", pointsAt("mcsv.net")},
-	{Apex, TXT, "v=spf1 include:first.example.net include:second.example.net ~all", "SPF, when a second service sends email too: one line that names them all", nil},
-	{Apex, TXT, "google-site-verification=...", "proof for Google Search Console that the domain is yours", startsWith("google-site-verification=")},
-	{"...", CNAME, "verify.bing.com", "the same for Bing; it gives you the name", pointsAt("verify.bing.com")},
-	{Apex, TXT, "facebook-domain-verification=...", "the same for Facebook", startsWith("facebook-domain-verification=")},
-	{Apex, TXT, "apple-domain=...", "the same for Apple", startsWith("apple-domain")},
-	{"autodiscover", CNAME, "autodiscover.example.net", "lets Outlook find the email settings", named("autodiscover", "_autodiscover._tcp")},
-	{"autoconfig", CNAME, "autoconfig.example.net", "lets Thunderbird find the email settings", named("autoconfig")},
+	{"selector._domainkey", TXT, "v=DKIM1; k=rsa; p=...", "DKIM, which signs email you send; your email provider gives the rest", Record.IsDKIM},
+	{"_dmarc", TXT, "v=DMARC1; p=none", "DMARC, which anyone who sends email from the domain needs", Record.IsDMARC},
+	{"k2._domainkey", CNAME, "dkim2.mcsv.net", "Mailchimp newsletters; add k3 with dkim3.mcsv.net too", pointsAt("mcsv.net")},
+	{Apex, TXT, "v=spf1 include:first.example.net include:second.example.net ~all", "SPF, when several services send email: one line that names them all", nil},
+	{Apex, TXT, "google-site-verification=...", "proving to Google Search Console that the domain is yours", startsWith("google-site-verification=")},
+	{"...", CNAME, "verify.bing.com", "proving it to Bing, which gives you the name", pointsAt("verify.bing.com")},
+	{Apex, TXT, "facebook-domain-verification=...", "proving it to Facebook", startsWith("facebook-domain-verification=")},
+	{Apex, TXT, "apple-domain=...", "proving it to Apple", startsWith("apple-domain")},
+	{"autodiscover", CNAME, "autodiscover.example.net", "Outlook to find the email settings", named("autodiscover", "_autodiscover._tcp")},
+	{"autoconfig", CNAME, "autoconfig.example.net", "Thunderbird to find the email settings", named("autoconfig")},
 	{"mail", A, "192.0.2.1", "the mail server, when your email stays at the old web host", named("mail")},
 }
 
@@ -99,6 +99,10 @@ func Draft(args DraftArgs) string {
 
 	siteNames = SiteNames(args.Domain, args.SiteHosts)
 	ownsApex = slices.Contains(siteNames, Apex)
+	b.WriteString("# ---------------------------------------------------------------------------\n")
+	b.WriteString("# Stop here unless you want Valjean to move your domain's DNS to Cloudflare.\n")
+	b.WriteString("# Converting your site doesn't need anything below.\n")
+	b.WriteString("# ---------------------------------------------------------------------------\n\n")
 	b.WriteString("# The domain's DNS. Edit it, then run `valjean dns check` with this file's name.\n")
 	b.WriteString("# A line that starts with # creates nothing until you take the # away.\n")
 	if args.Live != nil {
@@ -143,7 +147,8 @@ func Draft(args DraftArgs) string {
 	for _, m := range readyMades {
 		found = m.has != nil && slices.ContainsFunc(append(slices.Clone(sorted.Records), sorted.Covered...), m.has)
 		if !found && !slices.Contains(siteNames, m.name) || m.name == Apex && !found {
-			b.WriteString("      # " + Record{Name: m.name, Type: m.recordType, Value: m.value}.Line() + "  # " + m.note + "\n")
+			b.WriteString("      # For " + m.note + ":\n")
+			b.WriteString("      # " + Record{Name: m.name, Type: m.recordType, Value: m.value}.Line() + "\n")
 		}
 	}
 	b.WriteString("    # Records that are live today and should go away:\n")
