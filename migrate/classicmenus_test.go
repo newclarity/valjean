@@ -2,6 +2,7 @@ package migrate
 
 import (
 	"fmt"
+	"net/url"
 	"strings"
 	"testing"
 
@@ -202,5 +203,21 @@ INSERT INTO wp_term_taxonomy VALUES (50,50,'nav_menu','',0,1);
 	links := plan.Menus.Menus[0].Links
 	if len(links) != 2 || links[1].Name != "Leaf" || links[1].Parent == "" || links[1].Parent != links[0].Identifier {
 		t.Errorf("menu = %+v", links)
+	}
+}
+
+func TestIsDevHost(t *testing.T) {
+	for home, want := range map[string]bool{
+		"http://localhost/a": true, "http://127.0.0.1/a": true, "https://b.example:8443/a": true, "https://b.local/a": true,
+		"http://b.dev/a": true, "https://b.dev/a": false, "http://b.box/a": true, "https://b.box/a": false,
+		"http://b.example/a": false, "http://dev.example/a": false,
+	} {
+		u, err := url.Parse(home)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if isDevHost(u) != want {
+			t.Errorf("isDevHost(%s) = %v", home, !want)
+		}
 	}
 }

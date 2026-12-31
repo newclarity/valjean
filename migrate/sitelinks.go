@@ -59,6 +59,11 @@ func siteHomes(sites []*SitePlan) (homes []siteHome) {
 // devSuffixes end the host names that only work on a private network.
 var devSuffixes = []string{".localhost", ".local", ".test", ".lan", ".home", ".internal"}
 
+// oldDevSuffixes were popular for development copies before they became public
+// domains. Browsers open .dev only over https, and a live .box site has it too,
+// so a home URL with plain http is a development copy's.
+var oldDevSuffixes = []string{".dev", ".box"}
+
 // isDevHost reports whether a home URL is that of a development copy.
 func isDevHost(u *url.URL) (dev bool) {
 	var host string
@@ -67,6 +72,9 @@ func isDevHost(u *url.URL) (dev bool) {
 	dev = u.Port() != "" || !strings.Contains(host, ".") || net.ParseIP(host) != nil
 	for _, suffix := range devSuffixes {
 		dev = dev || strings.HasSuffix(host, suffix)
+	}
+	for _, suffix := range oldDevSuffixes {
+		dev = dev || u.Scheme == "http" && strings.HasSuffix(host, suffix)
 	}
 	return dev
 }
