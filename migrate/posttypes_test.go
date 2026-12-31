@@ -22,9 +22,9 @@ var shopRules = []string{
 
 const shopOptions = `(1,'home','http://s.test','yes'),(2,'permalink_structure','/%postname%/','yes')`
 
-const shopTerms = `INSERT INTO wp_terms VALUES (1,'Acme','acme',0),(2,'Top menu','top',0);
-INSERT INTO wp_term_taxonomy VALUES (1,1,'product_brand','',0,1),(2,2,'nav_menu','',0,1);
-INSERT INTO wp_term_relationships VALUES (10,1,0),(30,2,0);
+const shopTerms = `INSERT INTO wp_terms VALUES (1,'Acme','acme',0),(2,'Top menu','top',0),(3,'post-format-aside','post-format-aside',0);
+INSERT INTO wp_term_taxonomy VALUES (1,1,'product_brand','',0,1),(2,2,'nav_menu','',0,1),(3,3,'post_format','',0,1);
+INSERT INTO wp_term_relationships VALUES (10,1,0),(30,2,0),(1,3,0);
 INSERT INTO wp_postmeta (post_id, meta_key, meta_value) VALUES (30,'_menu_item_type','post_type_archive'),(30,'_menu_item_object','product');
 `
 
@@ -63,9 +63,14 @@ func shopDump(t *testing.T, options string, more ...string) (dir string) {
 
 func shopPlan(t *testing.T, options string, more ...string) *Plan {
 	t.Helper()
-	dir := shopDump(t, options, more...)
+	return planShop(t, shopDump(t, options, more...), "")
+}
+
+// planShop plans the shop in dir with more settings in its site file.
+func planShop(t *testing.T, dir, settings string) *Plan {
+	t.Helper()
 	file := filepath.Join(dir, "s.yaml")
-	text := "key: s\ndomains: [s.test]\nsources: {dump: db.sql}\npost_types: [post, page, product, doc]\n"
+	text := "key: s\ndomains: [s.test]\nsources: {dump: db.sql}\npost_types: [post, page, product, doc]\n" + settings
 	if err := os.WriteFile(file, []byte(text), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -166,5 +171,26 @@ func TestStarterListsPostTypes(t *testing.T) {
 	// Without rules nothing tells which types visitors could see.
 	if got := starter(""); !strings.Contains(got, "# - shop_order  # items: 1") {
 		t.Errorf("site file:\n%s", got)
+	}
+}
+
+func TestPostFormat(t *testing.T) {
+	for settings, want := range map[string][2]any{
+		"": {"aside", nil},
+		"taxonomies: {post_format: {skip: true}}\n":                                       {nil, nil},
+		"taxonomies: {post_format: {hugo: formats, terms: {post-format-aside: aside}}}\n": {nil, []string{"aside"}},
+	} {
+		plan := planShop(t, shopDump(t, rulesOption(shopRules)), settings)
+		fm := pageByID(t, plan, 1).frontMatter
+		if got := fm.Get("post_format"); got != want[0] {
+			t.Errorf("%q: post_format = %v, want %v", settings, got, want[0])
+		}
+		if got := fm.Get("formats"); fmt.Sprint(got) != fmt.Sprint(want[1]) {
+			t.Errorf("%q: formats = %v, want %v", settings, got, want[1])
+		}
+		// A post with the standard format gets no field.
+		if got := pageByID(t, plan, 10).frontMatter.Get("post_format"); got != nil {
+			t.Errorf("%q: standard post_format = %v", settings, got)
+		}
 	}
 }

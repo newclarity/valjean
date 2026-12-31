@@ -9,12 +9,29 @@ import (
 	"github.com/newclarity/valjean/wpsrc"
 )
 
+// formatTaxonomy is where WordPress keeps a post's format, such as aside or
+// quote. The format goes to front matter as it is, unless a site file maps or
+// skips the taxonomy.
+const formatTaxonomy = "post_format"
+
+// postFormat is a post's format, or "" for the standard one, which WordPress
+// doesn't record.
+func postFormat(post *wpsrc.Post) (format string) {
+	for _, ref := range post.Terms {
+		if ref.Taxonomy == formatTaxonomy {
+			format = strings.TrimPrefix(ref.Slug, "post-format-")
+			break
+		}
+	}
+	return format
+}
+
 // internalTaxonomies are WordPress taxonomies that never become Hugo terms
 // unless a site file maps them.
 var internalTaxonomies = map[string]bool{
 	"nav_menu":              true,
 	"link_category":         true,
-	"post_format":           true,
+	formatTaxonomy:          true,
 	"wp_theme":              true,
 	"wp_template_part_area": true,
 	"wp_pattern_category":   true,

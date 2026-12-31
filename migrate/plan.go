@@ -694,6 +694,9 @@ func (p *planner) convertEntry(e *planned) {
 	for _, tax := range tms.sorted() {
 		fm.Set(tax, tms[tax])
 	}
+	if mapper.spec.Taxonomies[formatTaxonomy] == nil {
+		fm.Set("post_format", postFormat(post))
+	}
 	fm.Set("aliases", e.alias)
 	if e.draft {
 		fm.Set("draft", true)
