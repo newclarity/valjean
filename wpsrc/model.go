@@ -67,6 +67,9 @@ type Site struct {
 	Authors map[int]string
 	// AuthorNames maps user ID → display name.
 	AuthorNames map[int]string
+
+	// rewrites is what Rewrites returned the first time.
+	rewrites *Rewrites
 }
 
 // NewSite returns an empty Site.

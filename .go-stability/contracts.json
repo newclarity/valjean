@@ -451,6 +451,8 @@
         "site domains do not make a valid pattern": "inherit",
         "source names no home URL, so its site is unknown": "inherit",
         "the conversion has problems that must be fixed first": "inherit",
+        "the dump doesn't say at which addresses WordPress showed the post type %s, so /%s/<slug>/ is a guess. If it's wrong, add a WordPress export (wxr:) to the site file's sources, which has the address of each post": "inherit",
+        "the dump doesn't say at which addresses WordPress showed the taxonomy %s, so /%s/<slug>/ is a guess. If it's wrong, press Save Changes at Settings, Permalinks in WordPress, open the site once and make a new dump": "inherit",
         "the front page is empty in the sources: WordPress showed what is in its theme's files, so the text of %s is yours to write": "inherit",
         "the output directories already hold pages": "inherit",
         "the page had a form (block %s), which was left out; link an e-mail address there or use a form service": "inherit",
@@ -644,6 +646,7 @@
       "since": "v0.2.0 (2026-12-23)",
       "members": {
         "      %s: %s  # %d, %s\n": "inherit",
+        "  # - %s  # items: %d\n": "inherit",
         "  %s:\n    hugo: %s\n": "inherit",
         "  %s: %s\n": "inherit",
         "  %s: %s  # entries: %d": "inherit",

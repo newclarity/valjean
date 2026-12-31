@@ -109,6 +109,10 @@ func permalink(site *wpsrc.Site, post *wpsrc.Post) (p string) {
 		p = pagePath(site, post)
 		goto end
 	}
+	if post.Type != wpsrc.PostType {
+		p = customPath(site, post)
+		goto end
+	}
 	structure = site.Options[wpsrc.PermalinkOption]
 	if structure == "" || strings.Contains(structure, "?") {
 		structure = fallbackPermalink
@@ -131,11 +135,34 @@ func permalink(site *wpsrc.Site, post *wpsrc.Post) (p string) {
 		"%author%", "author",
 	)
 	p = r.Replace(structure)
-	if post.Type != wpsrc.PostType {
-		p = "/" + post.Type + "/" + postSlug(post) + "/"
-	}
 	p = "/" + strings.Trim(strings.ReplaceAll(p, "//", "/"), "/") + "/"
 end:
+	return p
+}
+
+// customPath is the path of a post of a custom post type: what the site's
+// rewrite rules say, or else WordPress's default for the type.
+func customPath(site *wpsrc.Site, post *wpsrc.Post) (p string) {
+	var tr wpsrc.TypeRewrite
+	var parent *wpsrc.Post
+	var base string
+	var nested bool
+
+	tr = site.Rewrites().Types[post.Type]
+	base, nested = tr.Base, tr.Nested
+	if !tr.Single {
+		// Only types whose posts nest, as pages do, have parents of their
+		// own type.
+		parent = site.Posts[post.Parent]
+		base, nested = post.Type, parent != nil && parent.Type == post.Type
+	}
+	p = "/" + postSlug(post) + "/"
+	if nested {
+		p = pagePath(site, post)
+	}
+	if base != "" {
+		p = "/" + base + p
+	}
 	return p
 }
 

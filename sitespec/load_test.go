@@ -153,7 +153,7 @@ func TestStarterFull(t *testing.T) {
 	indented(moreSources)
 	text += "taxonomies:\n  post_tag:\n    hugo: tags\n"
 	indented(moreTaxonomies)
-	for _, s := range append(slices.Clone(moreSettings), moreMenus, moreServices) {
+	for _, s := range append(slices.Clone(moreSettings), morePostTypes, moreMenus, moreServices) {
 		text += s.yaml + "\n"
 	}
 	_, err = Load(writeSpec(t, "s.yaml", text))

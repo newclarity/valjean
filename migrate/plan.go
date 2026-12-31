@@ -204,6 +204,9 @@ type planner struct {
 	menus    []menuSource
 	// used are the block theme's posts that were converted.
 	used map[*wpsrc.Post]bool
+	// sections are the custom post types with a page that isn't a draft.
+	// Hugo makes a list page at /<type>/ for each.
+	sections map[string]bool
 }
 
 // linkRule is a redirect rule compiled the way the 404 script applies it:
@@ -241,6 +244,7 @@ func BuildPlan(args PlanArgs) (plan *Plan, err error) {
 		ctx:        args.Context,
 		used:       map[*wpsrc.Post]bool{},
 		emptyTerms: map[string]bool{},
+		sections:   map[string]bool{},
 	}
 	if p.ctx == nil {
 		p.ctx = context.Background()
@@ -277,6 +281,9 @@ func BuildPlan(args PlanArgs) (plan *Plan, err error) {
 		if err != nil {
 			goto end
 		}
+	}
+	for _, sp := range plan.Sites {
+		p.redirectArchives(sp)
 	}
 	plan.Permalinks, err = p.planPermalinks()
 	if err != nil {
@@ -379,6 +386,7 @@ func (p *planner) planPaths(sp *SitePlan) {
 	if sp == p.homeSite && p.madeHome != nil {
 		p.planMadeHome(sp)
 	}
+	p.reportGuesses(sp)
 }
 
 // planMadeHome adds the home page made from the theme's front-page template,
@@ -473,6 +481,9 @@ func (p *planner) planPost(sp *SitePlan, post *wpsrc.Post) {
 	p.addOldSlugs(e)
 	p.plan.Redirects.IDs[key][strconv.Itoa(post.ID)] = e.path
 	p.entries = append(p.entries, e)
+	if !e.draft && isCustomType(post.Type) {
+		p.sections[post.Type] = true
+	}
 end:
 	return
 }
@@ -643,7 +654,7 @@ func (p *planner) convertEntry(e *planned) {
 		Type:   post.Type,
 		WPPath: e.wpPath,
 		Path:   e.path,
-		Bundle: p.bundleDir(post.Type, e.path),
+		Bundle: p.bundleDir(post.Type, underType(e)),
 	}
 	if e.home {
 		page.Bundle = strings.Trim(p.plan.Settings.ContentDir, "/")
@@ -747,6 +758,28 @@ func lastmod(post *wpsrc.Post) (mod string) {
 		mod = ""
 	}
 	return mod
+}
+
+// underType is a page's path with the type's name in place of the start its
+// WordPress addresses had: /product/mug/ for the product at /shop/mug/.
+func underType(e *planned) (path string) {
+	var rest, base string
+	var ok bool
+
+	path = e.path
+	if !isCustomType(e.post.Type) {
+		goto end
+	}
+	base = e.site.Source.Site.Rewrites().Types[e.post.Type].Base
+	if base == "" {
+		goto end
+	}
+	rest, ok = strings.CutPrefix(path, "/"+base+"/")
+	if ok && rest != "" {
+		path = "/" + e.post.Type + "/" + rest
+	}
+end:
+	return path
 }
 
 // bundleDir is where a page's bundle goes, relative to the site root.

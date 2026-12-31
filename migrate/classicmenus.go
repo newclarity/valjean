@@ -219,7 +219,7 @@ func (b *menuBuilder) classicItem(post *wpsrc.Post) (it *menuItem) {
 			name = b.site.TermNames[object][slug]
 		}
 	case archiveMenuItem:
-		target = "/" + object + "/"
+		target = "/" + firstText(b.site.Rewrites().Types[object].Archive, object) + "/"
 		if menuText(name) == "" {
 			name = humanize(object)
 		}

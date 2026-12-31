@@ -288,7 +288,10 @@ func termBase(site *wpsrc.Site, wpTax string) (base string) {
 	case wpsrc.TagTaxonomy:
 		base = site.TagBase()
 	default:
-		base = wpTax
+		base = site.Rewrites().Taxonomies[wpTax]
+		if base == "" {
+			base = wpTax
+		}
 	}
 	return base
 }

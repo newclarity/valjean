@@ -198,10 +198,11 @@ func (sf *StarterFile) draft(args StarterArgs) (err error) {
 		Terms:       map[string]map[string]int{},
 		TermNames:   result.Site.TermNames,
 		Menus:       starterMenus(result.Site),
+		PostTypes:   map[string]int{},
 		Full:        args.Full,
 	}
 	for _, post := range result.Site.Posts {
-		sf.count(post, &sa)
+		sf.count(result.Site, post, &sa)
 	}
 	if args.DNS != nil {
 		sa.DNS, err = args.DNS(sf, sa.Domains)
@@ -215,7 +216,7 @@ end:
 }
 
 // count adds one post to the starter's term counts and statistics.
-func (sf *StarterFile) count(post *wpsrc.Post, sa *sitespec.StarterArgs) {
+func (sf *StarterFile) count(site *wpsrc.Site, post *wpsrc.Post, sa *sitespec.StarterArgs) {
 	if post.Status != wpsrc.PublishStatus {
 		return
 	}
@@ -228,6 +229,9 @@ func (sf *StarterFile) count(post *wpsrc.Post, sa *sitespec.StarterArgs) {
 	case wpsrc.PageType:
 		sf.Pages++
 	default:
+		if hadAddress(site, post) {
+			sa.PostTypes[post.Type]++
+		}
 		return
 	}
 	for _, t := range post.Terms {

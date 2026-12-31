@@ -39,6 +39,8 @@ const (
 	TermURL       = "term"
 	AuthorURL     = "author"
 	DateURL       = "date"
+	// ArchiveURL is a custom post type's list page.
+	ArchiveURL = "archive"
 )
 
 // internalTypes are WordPress post types that never had public pages,
@@ -55,7 +57,7 @@ var internalTypes = map[string]bool{
 type OldURL struct {
 	Site string
 	// Kind is a post type, or one of HomeURL, FeedURL, AttachmentURL,
-	// TermURL, AuthorURL and DateURL.
+	// TermURL, AuthorURL, DateURL and ArchiveURL.
 	Kind   string
 	Path   string
 	Status URLStatus
@@ -123,11 +125,12 @@ func (p *planner) coverage() {
 
 // oldURLs calls add with each URL one site answered: the home page and its
 // feeds, published posts and pages, attachment pages, and the term, author,
-// year and month archives that listed at least one published post.
+// year and month archives and custom post types' list pages that listed at
+// least one published post.
 func (p *planner) oldURLs(sp *SitePlan, add func(kind, path string)) {
 	var site *wpsrc.Site
 	var mapper *termMapper
-	var base, link, author string
+	var base, link, author, archive string
 
 	site = sp.Source.Site
 	mapper = &termMapper{spec: sp.Spec, site: site, names: p.plan.Terms, explicit: p.explicit}
@@ -147,11 +150,24 @@ func (p *planner) oldURLs(sp *SitePlan, add func(kind, path string)) {
 			continue
 		case sp.Spec.ConvertsType(post.Type):
 			add(post.Type, p.wpPath(site, post))
+			archive = archivePath(site, post.Type)
+			if archive != "" {
+				add(ArchiveURL, archive)
+				add(FeedURL, archive+"feed/")
+			}
 		default:
 			// A type the site does not convert counts only when the WXR
 			// recorded its URL; it may never have been public.
 			add(post.Type, link)
 			continue
+		}
+		for _, ref := range post.Terms {
+			if !listsPost(ref.Taxonomy, post) || mapper.hugoTaxonomy(ref.Taxonomy) == "" {
+				continue
+			}
+			base = termBase(site, ref.Taxonomy)
+			add(TermURL, "/"+base+"/"+ref.Slug+"/")
+			add(FeedURL, "/"+base+"/"+ref.Slug+"/feed/")
 		}
 		if post.Type != wpsrc.PostType {
 			continue
@@ -164,15 +180,13 @@ func (p *planner) oldURLs(sp *SitePlan, add func(kind, path string)) {
 		if author != "" {
 			add(AuthorURL, "/author/"+author+"/")
 		}
-		for _, ref := range post.Terms {
-			if mapper.hugoTaxonomy(ref.Taxonomy) == "" {
-				continue
-			}
-			base = termBase(site, ref.Taxonomy)
-			add(TermURL, "/"+base+"/"+ref.Slug+"/")
-			add(FeedURL, "/"+base+"/"+ref.Slug+"/feed/")
-		}
 	}
+}
+
+// listsPost reports whether a taxonomy's archives listed a post: those of
+// categories and tags show only blog posts.
+func listsPost(taxonomy string, post *wpsrc.Post) bool {
+	return isCustomTaxonomy(taxonomy) || post.Type == wpsrc.PostType
 }
 
 // resolveOld finds what an old URL leads to.
@@ -219,8 +233,8 @@ end:
 }
 
 // generated reports whether Hugo builds a page at k without a content file
-// valjean wrote for it: the home page, taxonomy and term lists, and the date
-// archives when they are on.
+// valjean wrote for it: the home page, taxonomy and term lists, custom post
+// types' lists, and the date archives when they are on.
 func (p *planner) generated(k string) (ok bool) {
 	var parts []string
 	var month string
@@ -233,6 +247,7 @@ func (p *planner) generated(k string) (ok bool) {
 	switch len(parts) {
 	case 1:
 		_, ok = p.plan.Terms[parts[0]]
+		ok = ok || p.sections[parts[0]]
 		if ok {
 			goto end
 		}

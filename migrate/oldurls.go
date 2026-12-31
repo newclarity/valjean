@@ -64,7 +64,7 @@ func (p *planner) listViews(sp *SitePlan, add func(kind, path string)) {
 	var counts map[string]int
 	var kinds map[string]string
 	var count func(kind, path string)
-	var author, y, m, d string
+	var author, archive, y, m, d string
 	var perPage int
 
 	site = sp.Source.Site
@@ -79,7 +79,16 @@ func (p *planner) listViews(sp *SitePlan, add func(kind, path string)) {
 			continue
 		}
 		add(FeedURL, withFeed(p.wpPath(site, post)))
+		for _, ref := range post.Terms {
+			if listsPost(ref.Taxonomy, post) && mapper.hugoTaxonomy(ref.Taxonomy) != "" {
+				count(TermURL, "/"+termBase(site, ref.Taxonomy)+"/"+ref.Slug+"/")
+			}
+		}
 		if post.Type != wpsrc.PostType {
+			archive = archivePath(site, post.Type)
+			if archive != "" {
+				count(ArchiveURL, archive)
+			}
 			continue
 		}
 		count(HomeURL, "/")
@@ -94,11 +103,6 @@ func (p *planner) listViews(sp *SitePlan, add func(kind, path string)) {
 		if author != "" {
 			count(AuthorURL, "/author/"+author+"/")
 			add(FeedURL, "/author/"+author+"/feed/")
-		}
-		for _, ref := range post.Terms {
-			if mapper.hugoTaxonomy(ref.Taxonomy) != "" {
-				count(TermURL, "/"+termBase(site, ref.Taxonomy)+"/"+ref.Slug+"/")
-			}
 		}
 	}
 	perPage = site.PostsPerPage()

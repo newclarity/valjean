@@ -57,7 +57,7 @@ var usedOptions = []string{
 	SiteURLOption, HomeOption, PermalinkOption, CategoryBaseOption,
 	TagBaseOption, UploadPathOption, UploadURLPathOption, PostsPerPageOption,
 	BlogNameOption, ShowOnFrontOption, PageOnFrontOption, PageForPostsOption,
-	StylesheetOption, SidebarsOption,
+	StylesheetOption, SidebarsOption, RewriteRulesOption,
 }
 
 // LoadDumpArgs configures LoadDump.

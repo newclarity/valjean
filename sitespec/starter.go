@@ -20,6 +20,9 @@ type StarterArgs struct {
 	Terms map[string]map[string]int
 	// TermNames maps WordPress taxonomy → term slug → display name.
 	TermNames map[string]map[string]string
+	// PostTypes maps each custom post type that had pages of its own to its
+	// number of published items.
+	PostTypes map[string]int
 	// Menus are the site's WordPress menus.
 	Menus []StarterMenu
 	// Redash suggests turning on slug redashing.
@@ -67,6 +70,9 @@ var moreTaxonomies = []setting{
 	{"Leave out a whole taxonomy.", "post_format:\n  skip: true"},
 }
 
+// morePostTypes is for a site that has no custom post types to list.
+var morePostTypes = setting{"The post types to convert. Add your custom post types.", "post_types: [post, page]"}
+
 // moreMenus is for a site that has no menus to list.
 var moreMenus = setting{"Names for your menus, as WordPress slug: Hugo menu. [] drops one.", `menus:
   site-menu: main
@@ -74,7 +80,6 @@ var moreMenus = setting{"Names for your menus, as WordPress slug: Hugo menu. [] 
 
 // moreSettings are the rest of a site file's parts, in the README's order.
 var moreSettings = []setting{
-	{"The kinds of post to convert. Add your custom post types.", "post_types: [post, page]"},
 	{"Terms to add to every page, by Hugo taxonomy.", "add_terms:\n  categories: [archive]"},
 	{"Authors' names, by the slug in their /author/ URL.", "authors:\n  jane-doe: Jane Doe"},
 	{"Extra fields to copy into front matter, as WordPress key: Hugo field. An empty\nfield keeps the key. convert lists your keys in .valjean/meta-keys.tsv.", `meta:
@@ -161,6 +166,7 @@ func Starter(args StarterArgs) string {
 		writeSettings(&b, "  ", moreSources)
 	}
 	b.WriteString("\n")
+	writePostTypes(&b, args)
 	writeTaxonomies(&b, args)
 	writeMenus(&b, args)
 	if args.UndashedCount > 0 || args.Full {
@@ -194,6 +200,31 @@ func writeSource(b *strings.Builder, key, value string) {
 	if value != "" {
 		fmt.Fprintf(b, "  %s: %s\n", key, yamlScalar(value))
 	}
+}
+
+// writePostTypes offers a site's custom post types, which only its owner can
+// tell the use of: many belong to plugins. A site without any needs no choice.
+func writePostTypes(b *strings.Builder, args StarterArgs) {
+	var names []string
+
+	if len(args.PostTypes) == 0 && args.Full {
+		writeSettings(b, "", []setting{morePostTypes})
+		b.WriteString("\n")
+	}
+	if len(args.PostTypes) == 0 {
+		return
+	}
+	for name := range args.PostTypes {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	b.WriteString("# The post types to convert. Your site has more, from its plugins or theme.\n")
+	b.WriteString("# Take the first # away from each one you want to keep.\n")
+	b.WriteString("post_types:\n  - post\n  - page\n")
+	for _, name := range names {
+		fmt.Fprintf(b, "  # - %s  # items: %d\n", yamlScalar(name), args.PostTypes[name])
+	}
+	b.WriteString("\n")
 }
 
 func writeTaxonomies(b *strings.Builder, args StarterArgs) {
