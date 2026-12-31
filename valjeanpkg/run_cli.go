@@ -36,6 +36,9 @@ func Run(args RunArgs) (code int) {
 	var logger *slog.Logger
 	var extensions *exthost.Host
 
+	if len(args.Words) == 1 && args.Words[0] == "--version" {
+		args.Words = []string{"version"}
+	}
 	err = cliutil.Initialize()
 	if err != nil {
 		cliutil.Stderrf("Error: %v\n", err)

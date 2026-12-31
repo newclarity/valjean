@@ -845,6 +845,15 @@
     },
     {
       "kind": "text",
+      "name": "valjeanpkg/valjeancmds",
+      "stability": "experimental",
+      "since": "v0.2.0 (2026-12-23)",
+      "members": {
+        "%s %s\n": "inherit"
+      }
+    },
+    {
+      "kind": "text",
       "name": "wpsrc",
       "stability": "experimental",
       "since": "v0.2.0 (2026-12-23)",
@@ -1257,6 +1266,19 @@
         "exit 3": "inherit",
         "exit 4": "inherit",
         "site-file": "inherit"
+      }
+    },
+    {
+      "kind": "command",
+      "name": "valjean version",
+      "stability": "experimental",
+      "since": "v0.2.0 (2026-12-23)",
+      "members": {
+        "exit 0": "inherit",
+        "exit 1": "inherit",
+        "exit 2": "inherit",
+        "exit 3": "inherit",
+        "exit 4": "inherit"
       }
     }
   ]

@@ -48,6 +48,12 @@ sudo mkdir -p /usr/local/bin && sudo mv valjean /usr/local/bin/
 
 **Windows:** download [valjean_windows_amd64.zip](https://github.com/newclarity/valjean/releases/latest/download/valjean_windows_amd64.zip), unzip it, and put `valjean.exe` in a folder on your `PATH`.
 
+To check which version you have:
+
+```bash
+valjean version
+```
+
 On a Mac, use the command above instead of downloading in a browser: the program isn't signed with an Apple certificate, so macOS blocks browser downloads of it. Every release also has a `checksums.txt` with the SHA-256 of each file.
 
 ## Quick start
@@ -114,6 +120,7 @@ WXR exports are often incomplete. On real sites they can miss posts, attachments
 | `valjean plugin trust --name <author> <key>` | Trusts the extensions an author signs. `plugin untrust <key>` takes that back. |
 | `valjean plugin keygen <file>` | For extension authors: makes a key to sign with. |
 | `valjean plugin sign --key <file> <program>` | For extension authors: signs a program. |
+| `valjean version` | Shows which version this is, and so does `valjean --version`. A copy you built yourself shows its commit and date. |
 | `valjean help [command]` | Shows help. |
 
 Global flags: `--site/-s <dir>` is the Hugo site to write into (default: the current directory), `--force/-f`, `--dry-run`, `--verbosity/-v <0-3>` and `--quiet/-q`.

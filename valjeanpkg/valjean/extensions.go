@@ -16,7 +16,7 @@ import (
 
 // CommandNames are the top-level commands of the public valjean, which no
 // extension can use.
-var CommandNames = []string{"init", "check", "convert", "conflicts", "redirects", "dns", "services", "plugin", "help"}
+var CommandNames = []string{"init", "check", "convert", "conflicts", "redirects", "dns", "services", "plugin", "version", "help"}
 
 // NewExtensions finds the extensions this run can use. reserved adds to
 // CommandNames.
@@ -33,6 +33,8 @@ func NewExtensions(version string, reserved ...string) *exthost.Host {
 	if args.StoreErr != nil {
 		args.Store = nil
 	}
+	// --version isn't an option of a command, so the list below lacks it.
+	args.Reserved.Flags = append(args.Reserved.Flags, "version")
 	opts = NewOptions().(*Options)
 	for _, def := range append(opts.GlobalOptions.FlagDefs(), opts.FlagDefs()...) {
 		args.Reserved.Flags = append(args.Reserved.Flags, def.Name)

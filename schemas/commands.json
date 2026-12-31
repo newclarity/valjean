@@ -1048,6 +1048,32 @@
             ]
           }
         ]
+      },
+      {
+        "name": "version",
+        "description": "Show which version this is; --version does the same",
+        "exit_codes": [
+          {
+            "code": 0,
+            "description": "The command worked"
+          },
+          {
+            "code": 1,
+            "description": "The command line is wrong"
+          },
+          {
+            "code": 2,
+            "description": "The config can't be loaded, or valjean can't start"
+          },
+          {
+            "code": 3,
+            "description": "The config's values can't be used"
+          },
+          {
+            "code": 4,
+            "description": "The command failed"
+          }
+        ]
       }
     ]
   }

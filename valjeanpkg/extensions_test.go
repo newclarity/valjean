@@ -265,6 +265,24 @@ func TestStoppingStopsExtensions(t *testing.T) {
 	}
 }
 
+// Someone with several copies must be able to tell them apart.
+func TestVersion(t *testing.T) {
+	a := newApp(t)
+	for _, word := range []string{"version", "--version"} {
+		stdout, stderr, code := a.run(t, "", word)
+		if code != 0 || !strings.HasPrefix(stdout, "valjean dev") {
+			t.Errorf("%s: exit %d, %q, %s", word, code, stdout, stderr)
+		}
+	}
+	real := valjean.Version
+	valjean.Version = "v1.2.3"
+	t.Cleanup(func() { valjean.Version = real })
+	res := run(t, "version")
+	if res.Err != nil || res.Stdout != "valjean v1.2.3\n" {
+		t.Errorf("a release: %v, %q", res.Err, res.Stdout)
+	}
+}
+
 // Extensions can't take the name of a command Valjean has.
 func TestCommandNamesAreReserved(t *testing.T) {
 	res := run(t, "help")
