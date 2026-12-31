@@ -3,9 +3,12 @@ package migrate
 import (
 	"fmt"
 	"net/url"
+	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/mikeschinkel/go-dt"
+	"github.com/newclarity/valjean/sitespec"
 	"github.com/newclarity/valjean/wpsrc"
 )
 
@@ -218,6 +221,62 @@ func TestIsDevHost(t *testing.T) {
 		}
 		if isDevHost(u) != want {
 			t.Errorf("isDevHost(%s) = %v", home, !want)
+		}
+	}
+}
+
+func TestMenuNamesFromTheSiteFile(t *testing.T) {
+	for _, tc := range []struct {
+		menus     map[string]sitespec.Targets
+		locations string
+		want      string
+		problem   string
+	}{
+		{nil, bizLocations, "main extra footer", ""},
+		{map[string]sitespec.Targets{"extra": {"main"}}, bizLocations, "site-menu main footer", ""},
+		{map[string]sitespec.Targets{"extra": {}, "legal": {"fine-print"}}, bizLocations, "main fine-print", ""},
+		{map[string]sitespec.Targets{"gone": {"x"}}, bizLocations, "main extra footer", "doesn't have: gone; it has: site-menu, extra, legal"},
+		{nil, "", "extra legal site-menu", "no menu is named main"},
+		{map[string]sitespec.Targets{"extra": {"extra"}}, "", "extra legal site-menu", "no menu is named main"},
+		{map[string]sitespec.Targets{"extra": {"sidebar"}}, "", "sidebar legal site-menu", ""},
+	} {
+		menusOfTestSite = tc.menus
+		options := bizOptions
+		if tc.locations != "" {
+			options += themeMods(tc.locations)
+		}
+		plan, _ := buildBizPlan(t, "", ","+options, bizPosts(), classicMenusSQL)
+		menusOfTestSite = nil
+		if got := menuNames(plan); got != tc.want {
+			t.Errorf("%v: menus = %s, want %s", tc.menus, got, tc.want)
+		}
+		got := problems(plan)
+		if tc.problem != "" && !strings.Contains(got, tc.problem) || tc.problem == "" && (strings.Contains(got, "named main") || strings.Contains(got, "doesn't have:")) {
+			t.Errorf("%v: problems, want %q:\n%s", tc.menus, tc.problem, got)
+		}
+	}
+}
+
+func TestStarterListsMenus(t *testing.T) {
+	for _, tc := range []struct{ locations, want string }{
+		{bizLocations, "\nmenus:\n  site-menu: main  # entries: 9; shown in: mobile, primary\n  extra: extra  # entries: 1\n  legal: footer  # entries: 1; shown in: footer"},
+		{"", "change its right side to main."},
+	} {
+		options := bizOptions
+		if tc.locations != "" {
+			options += themeMods(tc.locations)
+		}
+		_, dir := buildBizPlan(t, "", ","+options, bizPosts(), classicMenusSQL)
+		files, err := Starters(StarterArgs{Sources: []dt.Filepath{dt.Filepath(filepath.Join(dir, "db.sql"))}, OutDir: dt.DirPath(dir)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(files[0].Text, tc.want) {
+			t.Errorf("no %q in:\n%s", tc.want, files[0].Text)
+		}
+		_, err = sitespec.Parse([]byte(files[0].Text), dt.Filepath(filepath.Join(dir, "x.yaml")))
+		if err != nil {
+			t.Error(err)
 		}
 	}
 }

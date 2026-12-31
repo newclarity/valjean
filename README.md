@@ -158,6 +158,10 @@ taxonomies:                  # WordPress taxonomy → Hugo taxonomy and terms
   nav_menu:
     skip: true               # internal taxonomies are skipped by default
 
+menus:                       # WordPress menu slug → Hugo menu name
+  site-menu: main
+  old-menu: []               # drop
+
 add_terms:                   # added to every page from this site
   categories: [archive]
 
@@ -305,7 +309,18 @@ Valjean turns WordPress menus into Hugo menus, with their submenus, and adds the
 - **Classic themes:** every menu under Appearance → Menus that has entries. The one in the theme's main place, such as `primary`, is named `main`, and the one in its footer `footer`. Only a database dump records those places; with just a WXR export, a site's only menu becomes `main`.
 - **Block themes:** the menus the theme's header, footer and templates showed. The header's only menu is named `main` and the footer's only menu `footer`.
 
-When a classic theme has several places with similar names, such as `primary` and `primary_menu`, the biggest menu becomes `main`. Any other menu keeps its WordPress slug. An entry for a page, post or category that is gone or unpublished is left out, and so is one for a category, tag or other term that no converted page uses; `check` lists those. "Open link in a new tab" and CSS classes aren't kept.
+When a classic theme has several places with similar names, such as `primary` and `primary_menu`, the biggest menu becomes `main`. Any other menu keeps its WordPress slug. To choose the names yourself, or drop a menu, list them under `menus:` in the site file:
+
+```yaml
+menus:
+  site-menu: main
+  legal: footer
+  old-menu: []
+```
+
+`init` writes that list when a site has more than one menu, with how many entries each has and where the theme showed it. When Valjean can't tell which menu is the main one, `check` asks you to pick it. If you change the names after `convert` added the menus, delete the menus from the Hugo config and convert again.
+
+The entries themselves are in the Hugo config, which is where you add, change or remove one. An entry for a page, post or category that is gone or unpublished is left out, and so is one for a category, tag or other term that no converted page uses; `check` lists those. "Open link in a new tab" and CSS classes aren't kept.
 
 As with permalinks, Valjean adds menus only when the file exists and sets none yet. Otherwise it leaves the file alone, and `check -v 2` prints the menus for you to add.
 

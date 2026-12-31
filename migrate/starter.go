@@ -197,6 +197,7 @@ func (sf *StarterFile) draft(args StarterArgs) (err error) {
 		TablePrefix: result.TablePrefix,
 		Terms:       map[string]map[string]int{},
 		TermNames:   result.Site.TermNames,
+		Menus:       starterMenus(result.Site),
 		Full:        args.Full,
 	}
 	for _, post := range result.Site.Posts {

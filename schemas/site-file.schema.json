@@ -33,6 +33,23 @@
         "$ref": "#/$defs/Taxonomy"
       }
     },
+    "menus": {
+      "description": "Menus names the Hugo menu each WordPress menu becomes, by the menu's WordPress slug. An empty list drops the menu. Valjean names an unlisted one itself.",
+      "type": "object",
+      "additionalProperties": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
     "add_terms": {
       "description": "AddTerms adds terms to every item from this site: Hugo taxonomy → term slugs. Useful when merging sites.",
       "type": "object",

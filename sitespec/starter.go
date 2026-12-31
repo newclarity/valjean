@@ -20,6 +20,8 @@ type StarterArgs struct {
 	Terms map[string]map[string]int
 	// TermNames maps WordPress taxonomy → term slug → display name.
 	TermNames map[string]map[string]string
+	// Menus are the site's WordPress menus.
+	Menus []StarterMenu
 	// Redash suggests turning on slug redashing.
 	Redash bool
 	// UndashedCount is how many posts redashing would rename.
@@ -28,6 +30,16 @@ type StarterArgs struct {
 	DNS string
 	// Full adds every other setting, commented out.
 	Full bool
+}
+
+// StarterMenu is one WordPress menu.
+type StarterMenu struct {
+	Slug string
+	// Name is what Valjean would name the Hugo menu.
+	Name    string
+	Entries int
+	// Places are where the theme showed it.
+	Places []string
 }
 
 // setting is part of a site file that Starter writes only when asked for all
@@ -54,6 +66,11 @@ var moreTaxonomies = []setting{
     how-to: How-To`},
 	{"Leave out a whole taxonomy.", "post_format:\n  skip: true"},
 }
+
+// moreMenus is for a site that has no menus to list.
+var moreMenus = setting{"Names for your menus, as WordPress slug: Hugo menu. [] drops one.", `menus:
+  site-menu: main
+  old-menu: []`}
 
 // moreSettings are the rest of a site file's parts, in the README's order.
 var moreSettings = []setting{
@@ -145,6 +162,7 @@ func Starter(args StarterArgs) string {
 	}
 	b.WriteString("\n")
 	writeTaxonomies(&b, args)
+	writeMenus(&b, args)
 	if args.UndashedCount > 0 || args.Full {
 		fmt.Fprintf(&b, "# %d post(s) have slugs that lost their dashes. true puts the dashes back and\n", args.UndashedCount)
 		b.WriteString("# redirects the old URLs.\n")
@@ -218,6 +236,36 @@ func writeTaxonomies(b *strings.Builder, args StarterArgs) {
 	}
 	if args.Full {
 		writeSettings(b, "  ", moreTaxonomies)
+	}
+	b.WriteString("\n")
+}
+
+// writeMenus lists the menus. A site's only menu needs no choice.
+func writeMenus(b *strings.Builder, args StarterArgs) {
+	var hasMain bool
+
+	if len(args.Menus) == 0 && args.Full {
+		writeSettings(b, "", []setting{moreMenus})
+		b.WriteString("\n")
+	}
+	if len(args.Menus) == 0 || len(args.Menus) == 1 && !args.Full {
+		return
+	}
+	for _, m := range args.Menus {
+		hasMain = hasMain || m.Name == "main"
+	}
+	b.WriteString("# Your menus, as old: new. Most Hugo themes show the one named main at the top.\n")
+	if !hasMain {
+		b.WriteString("# Valjean can't tell which one that is, so change its right side to main.\n")
+	}
+	b.WriteString("# Make the right side [] to drop a menu.\n")
+	b.WriteString("menus:\n")
+	for _, m := range args.Menus {
+		fmt.Fprintf(b, "  %s: %s  # entries: %d", yamlScalar(m.Slug), yamlScalar(m.Name), m.Entries)
+		if len(m.Places) > 0 {
+			b.WriteString("; shown in: " + strings.ReplaceAll(strings.Join(m.Places, ", "), "\n", " "))
+		}
+		b.WriteString("\n")
 	}
 	b.WriteString("\n")
 }

@@ -153,7 +153,7 @@ func TestStarterFull(t *testing.T) {
 	indented(moreSources)
 	text += "taxonomies:\n  post_tag:\n    hugo: tags\n"
 	indented(moreTaxonomies)
-	for _, s := range append(slices.Clone(moreSettings), moreServices) {
+	for _, s := range append(slices.Clone(moreSettings), moreMenus, moreServices) {
 		text += s.yaml + "\n"
 	}
 	_, err = Load(writeSpec(t, "s.yaml", text))
@@ -222,5 +222,19 @@ func TestOneDNSSectionPerDomain(t *testing.T) {
 	err = spec.CheckNeighbors()
 	if !errors.Is(err, ErrDuplicateDNS) {
 		t.Errorf("CheckNeighbors() = %v, want ErrDuplicateDNS", err)
+	}
+}
+
+func TestMenus(t *testing.T) {
+	for text, ok := range map[string]bool{
+		"{a: main, b: [], c: footer}": true,
+		"{a: main, b: main}":          false,
+		"{a: Main}":                   false,
+		"{a: [main, footer]}":         false,
+	} {
+		_, err := Parse([]byte("key: a\ndomains: [a.test]\nmenus: "+text+"\n"), "/x.yaml")
+		if (err == nil) != ok || err != nil && !errors.Is(err, ErrInvalidMenu) {
+			t.Errorf("menus: %s: error = %v", text, err)
+		}
 	}
 }

@@ -64,6 +64,9 @@ func bizTheme() []string {
 	}
 }
 
+// menusOfTestSite is the menus: part of the site file buildBizPlan makes.
+var menusOfTestSite map[string]sitespec.Targets
+
 func buildBizPlan(t *testing.T, config, options string, posts []string, extra ...string) (*Plan, string) {
 	t.Helper()
 	dir := t.TempDir()
@@ -88,6 +91,7 @@ INSERT INTO wp_term_relationships VALUES (10,1,0),(11,1,0),(12,1,0),(13,1,0),(14
 	if err != nil {
 		t.Fatal(err)
 	}
+	spec.Menus = menusOfTestSite
 	plan, err := BuildPlan(PlanArgs{SiteDir: dt.DirPath(dir), Specs: []*sitespec.Spec{spec}, Settings: DefaultSettings()})
 	if err != nil {
 		t.Fatal(err)

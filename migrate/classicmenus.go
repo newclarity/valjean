@@ -38,6 +38,7 @@ func (p *planner) classicMenus(site *wpsrc.Site) (menus []menuSource) {
 	var bySlug map[string][]*wpsrc.Post
 	var slugs []string
 	var mainSlug, footSlug string
+	var locations map[string]string
 	var order map[string]int
 
 	bySlug = map[string][]*wpsrc.Post{}
@@ -56,7 +57,8 @@ func (p *planner) classicMenus(site *wpsrc.Site) (menus []menuSource) {
 			p.used[post] = true
 		}
 	}
-	mainSlug, footSlug = menuPlaces(site.MenuLocations(), bySlug)
+	locations = site.MenuLocations()
+	mainSlug, footSlug = menuPlaces(locations, bySlug)
 	if len(slugs) == 1 && footSlug == "" {
 		mainSlug = slugs[0]
 	}
@@ -75,6 +77,12 @@ func (p *planner) classicMenus(site *wpsrc.Site) (menus []menuSource) {
 		case footSlug:
 			src.area = footerArea
 		}
+		for name, shown := range locations {
+			if shown == slug {
+				src.places = append(src.places, name)
+			}
+		}
+		sort.Strings(src.places)
 		menus = append(menus, src)
 	}
 	return menus

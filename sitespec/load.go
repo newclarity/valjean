@@ -21,6 +21,9 @@ var keyRE = regexp.MustCompile(`^[a-z0-9][a-z0-9-]*$`)
 
 var taxonomyRE = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]*$`)
 
+// menuRE is a menu name that needs no quotes in TOML or YAML.
+var menuRE = regexp.MustCompile(`^[a-z][a-z0-9_-]*$`)
+
 // fieldRE is a front matter field name a meta key may be copied to.
 var fieldRE = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_-]*$`)
 
@@ -134,6 +137,7 @@ func (s *Spec) Validate() (err error) {
 	for name, tax := range s.Taxonomies {
 		errs = append(errs, validateTaxonomy(name, tax)...)
 	}
+	errs = append(errs, validateMenus(s.Menus)...)
 	for name := range s.AddTerms {
 		if !taxonomyRE.MatchString(name) {
 			errs = append(errs, NewErr(ErrInvalidTaxonomy, "add_terms", name))
@@ -257,6 +261,32 @@ func validateTaxonomy(name string, tax *Taxonomy) (errs []error) {
 		}
 	}
 end:
+	return errs
+}
+
+func validateMenus(menus map[string]Targets) (errs []error) {
+	var used map[string]string
+	var slugs []string
+
+	used = map[string]string{}
+	for slug := range menus {
+		slugs = append(slugs, slug)
+	}
+	slices.Sort(slugs)
+	for _, slug := range slugs {
+		to := menus[slug]
+		if len(to) == 0 {
+			continue
+		}
+		if len(to) > 1 || !menuRE.MatchString(to[0]) {
+			errs = append(errs, NewErr(ErrInvalidMenu, "menu", slug, "name", strings.Join(to, ", ")))
+			continue
+		}
+		if used[to[0]] != "" {
+			errs = append(errs, NewErr(ErrInvalidMenu, "menu", slug, "name", to[0], "same_as", used[to[0]]))
+		}
+		used[to[0]] = slug
+	}
 	return errs
 }
 

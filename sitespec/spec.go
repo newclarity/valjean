@@ -45,6 +45,10 @@ type Spec struct {
 	// Taxonomies maps WordPress taxonomy names (category, post_tag, ...) to
 	// how their terms become Hugo terms.
 	Taxonomies map[string]*Taxonomy `yaml:"taxonomies,omitempty"`
+	// Menus names the Hugo menu each WordPress menu becomes, by the menu's
+	// WordPress slug. An empty list drops the menu. Valjean names an unlisted
+	// one itself.
+	Menus map[string]Targets `yaml:"menus,omitempty"`
 	// AddTerms adds terms to every item from this site: Hugo taxonomy →
 	// term slugs. Useful when merging sites.
 	AddTerms map[string][]string `yaml:"add_terms,omitempty"`
@@ -204,6 +208,20 @@ type URLFile struct {
 	Path string `yaml:"path"`
 	// Column names the TSV column; empty means one URL per line, no header.
 	Column string `yaml:"column,omitempty"`
+}
+
+// MenuNames splits Menus into the names chosen, by WordPress slug, and the
+// menus dropped.
+func (s *Spec) MenuNames() (names map[string]string, dropped map[string]bool) {
+	names, dropped = map[string]string{}, map[string]bool{}
+	for slug, to := range s.Menus {
+		if len(to) == 0 {
+			dropped[slug] = true
+			continue
+		}
+		names[slug] = to[0]
+	}
+	return names, dropped
 }
 
 // HugoTaxonomy returns the Hugo taxonomy a WordPress taxonomy maps to, or ""

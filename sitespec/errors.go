@@ -16,6 +16,7 @@ var (
 	ErrInvalidTaxonomy     = errors.New("invalid taxonomy name")
 	ErrInvalidMetaField    = errors.New("invalid front matter field for meta key")
 	ErrInvalidTermTarget   = errors.New("invalid term target; use slug or taxonomy:slug")
+	ErrInvalidMenu         = errors.New("invalid menu name; use one that no other menu has, of lowercase letters, digits, dashes and underscores, or [] to drop the menu")
 	ErrInvalidAction       = errors.New("invalid item action; use skip, draft or redirect")
 	ErrRedirectNeedsTo     = errors.New("redirect action needs to")
 	ErrItemNeedsPath       = errors.New("item needs a path or an id")

@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/newclarity/valjean/sitespec"
 	"github.com/newclarity/valjean/wpsrc"
 )
 
@@ -123,6 +124,11 @@ type menuSource struct {
 	items []*wpsrc.Post
 	slug  string
 	area  string
+	// key is what the site file calls the menu: its slug, or for one typed
+	// into a template, which has none, the area.
+	key string
+	// places are where a classic theme showed it.
+	places []string
 }
 
 // findMenus lists a classic theme's menus, or the ones a block theme's
@@ -190,7 +196,50 @@ func (p *planner) findMenus(site *wpsrc.Site) (menus []menuSource) {
 	}
 	menus = append(append(byArea[headerArea], byArea[""]...), byArea[footerArea]...)
 end:
+	keyMenus(menus)
 	return menus
+}
+
+// keyMenus gives each menu a key of its own.
+func keyMenus(menus []menuSource) {
+	var taken map[string]bool
+
+	taken = map[string]bool{}
+	for i := range menus {
+		if menus[i].slug != "" {
+			menus[i].key = freeName(menus[i].slug, taken)
+		}
+	}
+	for i := range menus {
+		if menus[i].slug == "" {
+			menus[i].key = freeName(firstText(menus[i].area, "menu"), taken)
+		}
+	}
+}
+
+// nameMenus names each menu as chosen in the site file, by key; a header's
+// or footer's only one as Hugo themes expect, unless another has that name;
+// and any other by its WordPress slug.
+func nameMenus(menus []menuSource, chosen map[string]string) (names []string) {
+	var taken map[string]bool
+	var perArea map[string]int
+
+	taken, perArea = map[string]bool{}, map[string]int{}
+	for _, src := range menus {
+		perArea[src.area]++
+		if chosen[src.key] != "" {
+			taken[chosen[src.key]] = true
+		}
+	}
+	for _, src := range menus {
+		name := chosen[src.key]
+		if name == "" {
+			only := perArea[src.area] == 1 && !taken[menuName(src, true)]
+			name = freeName(menuName(src, only), taken)
+		}
+		names = append(names, name)
+	}
+	return names
 }
 
 func sortedKeys(m map[string]*wpsrc.Post) (keys []string) {
@@ -229,15 +278,19 @@ func (p *planner) planMenus() (err error) {
 	var h *HugoMenus
 	var b *menuBuilder
 	var text string
-	var names map[string]bool
-	var perArea map[string]int
+	var chosen map[string]string
+	var dropped map[string]bool
 	var built []menuSource
 
 	h = &HugoMenus{Action: PermalinksOff}
 	p.plan.Menus = h
 	b = newMenuBuilder(p)
-	names, perArea = map[string]bool{}, map[string]int{}
+	chosen, dropped = p.homeSite.Spec.MenuNames()
+	p.reportUnknownMenus()
 	for _, src := range p.menus {
+		if dropped[src.key] {
+			continue
+		}
 		items := b.items(parseBlocks(src.content))
 		if src.items != nil {
 			items = b.classicItems(src.items)
@@ -246,7 +299,6 @@ func (p *planner) planMenus() (err error) {
 		if len(links) == 0 {
 			continue
 		}
-		perArea[src.area]++
 		built = append(built, src)
 		h.Menus = append(h.Menus, Menu{Links: links})
 	}
@@ -256,12 +308,16 @@ func (p *planner) planMenus() (err error) {
 	if len(h.Menus) == 0 {
 		goto end
 	}
-	for i, src := range built {
-		h.Menus[i].Name = freeName(menuName(src, perArea[src.area] == 1), names)
+	for i, name := range nameMenus(built, chosen) {
+		h.Menus[i].Name = name
 	}
 	h.Action = PermalinksManual
 	h.ConfigFile, text, h.Reason, err = p.plan.findHugoConfig()
-	if err != nil || h.Reason != "" {
+	if err != nil {
+		goto end
+	}
+	if h.Reason != "" {
+		p.reportNoMainMenu(built, chosen)
 		goto end
 	}
 	switch {
@@ -273,9 +329,101 @@ func (p *planner) planMenus() (err error) {
 		h.Reason = h.ConfigFile + " already sets menus"
 	default:
 		h.Action = PermalinksAppend
+		p.reportNoMainMenu(built, chosen)
 	}
 end:
 	return err
+}
+
+// reportUnknownMenus says which menus the site file names that the site lacks.
+func (p *planner) reportUnknownMenus() {
+	var has map[string]bool
+	var unknown, keys []string
+
+	has = map[string]bool{}
+	for _, src := range p.menus {
+		has[src.key] = true
+		keys = append(keys, src.key)
+	}
+	for key := range p.homeSite.Spec.Menus {
+		if !has[key] {
+			unknown = append(unknown, key)
+		}
+	}
+	if len(unknown) == 0 {
+		goto end
+	}
+	sort.Strings(unknown)
+	p.problem(p.homeSite.Spec.Key, "", "menus: in the site file lists menus this site doesn't have: %s; it has: %s",
+		strings.Join(unknown, ", "), firstText(strings.Join(keys, ", "), "none"))
+end:
+	return
+}
+
+// reportNoMainMenu asks for a main menu when valjean can't tell which it is,
+// unless the user already chose other names, as for a theme with its own. Its
+// caller leaves out a Hugo config that has menus: the user has seen to them.
+func (p *planner) reportNoMainMenu(built []menuSource, chosen map[string]string) {
+	var list []string
+
+	for i, name := range nameMenus(built, nil) {
+		m := p.plan.Menus.Menus[i]
+		if m.Name == mainMenu || chosen[built[i].key] != "" && chosen[built[i].key] != name {
+			goto end
+		}
+		if m.Name != footerMenu {
+			list = append(list, fmt.Sprintf("%s (%d)", built[i].key, len(m.Links)))
+		}
+	}
+	if len(list) == 0 {
+		goto end
+	}
+	p.problem(p.homeSite.Spec.Key, "", "no menu is named main, the one most Hugo themes show; to pick one, set it to main under menus: in the site file: %s",
+		strings.Join(list, ", "))
+end:
+	return
+}
+
+// starterMenus lists a site's menus for its site file.
+func starterMenus(site *wpsrc.Site) (list []sitespec.StarterMenu) {
+	var p *planner
+	var menus []menuSource
+	var counts []int
+	var n int
+
+	p = &planner{used: map[*wpsrc.Post]bool{}, theme: loadBlockTheme(site)}
+	for _, src := range p.findMenus(site) {
+		n = len(src.items)
+		if src.items == nil {
+			n = countEntries(site, parseBlocks(src.content))
+		}
+		if n > 0 {
+			menus, counts = append(menus, src), append(counts, n)
+		}
+	}
+	for i, name := range nameMenus(menus, nil) {
+		list = append(list, sitespec.StarterMenu{Slug: menus[i].key, Name: name, Entries: counts[i], Places: menus[i].places})
+	}
+	return list
+}
+
+// countEntries is about how many entries a block menu has. A Page List block
+// counts the published pages directly under its parent.
+func countEntries(site *wpsrc.Site, blocks []*block) (n int) {
+	for _, bl := range blocks {
+		switch bl.name {
+		case "navigation-link", "navigation-submenu", "home-link":
+			n++
+		case "page-list":
+			for _, post := range site.Posts {
+				if post.Type == wpsrc.PageType && post.Status == wpsrc.PublishStatus && post.Parent == bl.number("parentPageID") {
+					n++
+				}
+			}
+		}
+		n += countEntries(site, bl.children)
+	}
+	return n
 }
 
 // menuName names a menu: a header's or footer's only one as Hugo themes
