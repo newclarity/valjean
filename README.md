@@ -320,7 +320,7 @@ menus:
 
 `init` writes that list when a site has more than one menu, with how many entries each has and where the theme showed it. When Valjean can't tell which menu is the main one, `check` asks you to pick it. If you change the names after `convert` added the menus, delete the menus from the Hugo config and convert again.
 
-The entries themselves are in the Hugo config, which is where you add, change or remove one. An entry for a page, post or category that is gone or unpublished is left out, and so is one for a category, tag or other term that no converted page uses; `check` lists those. "Open link in a new tab" and CSS classes aren't kept.
+The entries themselves are in the Hugo config, which is where you add, change or remove one. An entry for a page, post or category that is gone or unpublished is left out, and so is one for a category, tag or other term that no converted page uses. `check` names only the ones left out for an unused term. The entry counts that `init` writes are from before any are left out. "Open link in a new tab" and CSS classes aren't kept.
 
 As with permalinks, Valjean adds menus only when the file exists and sets none yet. Otherwise it leaves the file alone, and `check -v 2` prints the menus for you to add.
 
