@@ -48,7 +48,7 @@ func loadBlockTheme(site *wpsrc.Site) (t *blockTheme) {
 	t = &blockTheme{templates: map[string]*wpsrc.Post{}, parts: map[string]*wpsrc.Post{}}
 	active = site.Options[wpsrc.StylesheetOption]
 	for _, post := range site.SortedPosts() {
-		if post.Status != wpsrc.PublishStatus || active != "" && termOf(post, themeTaxonomy) != active {
+		if post.Status != wpsrc.PublishStatus || active != "" && !strings.EqualFold(termOf(post, themeTaxonomy), active) {
 			continue
 		}
 		switch post.Type {
@@ -139,7 +139,7 @@ func (p *planner) frontPage(site *wpsrc.Site) (front *wpsrc.Post) {
 		goto end
 	}
 	for _, post = range site.SortedPosts() {
-		if post.Type == wpsrc.PageType && post.Status == wpsrc.PublishStatus && p.hosts.localPath(post.Link) == "/" {
+		if post.Type == wpsrc.PageType && post.Status == wpsrc.PublishStatus && p.isSiteRoot(post.Link) {
 			front = post
 			break
 		}

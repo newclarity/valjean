@@ -142,7 +142,7 @@ func (p *planner) userRedirect(from, to string) {
 		old = from
 	}
 	old, _ = splitSuffix(old)
-	to = p.rewriter()(to)
+	to = p.rewriter(nil)(to)
 	mapped, ok = p.linkMap[pathKey(to)]
 	if ok {
 		to = mapped
@@ -225,6 +225,7 @@ func (p *planner) redirectTerms(sp *SitePlan) {
 	var mapper *termMapper
 	var base, hugoTax, from, to, feed string
 	var targets []termTarget
+	var empty bool
 
 	site = sp.Source.Site
 	mapper = &termMapper{spec: sp.Spec, site: site, names: p.plan.Terms, explicit: p.explicit}
@@ -242,12 +243,17 @@ func (p *planner) redirectTerms(sp *SitePlan) {
 			to = "/" + hugoTax + "/"
 			feed = siteFeed
 			// A term no page has gets no page from Hugo either.
-			if len(targets) > 0 && p.hasTerm(targets[0]) {
+			empty = len(targets) == 0 || !p.hasTerm(targets[0])
+			if !empty {
 				to = "/" + targets[0].tax + "/" + targets[0].slug + "/"
 				feed = to + "index.xml"
 			}
 			p.plan.Redirects.add(from, to)
 			p.plan.Redirects.add(from+"feed/", feed)
+			// Unless the site file sends it somewhere better.
+			if empty && p.plan.Redirects.Exact[pathKey(from)] == to {
+				p.emptyTerms[pathKey(from)] = true
+			}
 		}
 	}
 }

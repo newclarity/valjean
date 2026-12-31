@@ -63,16 +63,18 @@ func TestClassicMenus(t *testing.T) {
 		{Name: "About", PageRef: "/pages/about", Identifier: "about", Weight: 1},
 		{Name: "Write to us", PageRef: "/pages/contact", Parent: "about", Weight: 2},
 		{Name: "Used", URL: "/categories/used/", Parent: "about", Weight: 3},
-		{Name: "Empty", URL: "/categories/", Weight: 4},
-		{Name: "Orphan", URL: "https://shop.test/", Weight: 5},
-		{Name: "Home", PageRef: "/", Weight: 6},
-		{Name: "Services", URL: "#", Weight: 7},
+		{Name: "Orphan", URL: "https://shop.test/", Weight: 4},
+		{Name: "Home", PageRef: "/", Weight: 5},
+		{Name: "Services", URL: "#", Weight: 6},
 	}
 	got := plan.Menus.Menus[0].Links
 	for i := range max(len(got), len(want)) {
 		if i >= len(got) || i >= len(want) || got[i] != want[i] {
 			t.Fatalf("main menu =\n%+v\nwant\n%+v", got, want)
 		}
+	}
+	if !strings.Contains(problems(plan), "term they list: Empty") {
+		t.Errorf("no warning of the entry left out:\n%s", problems(plan))
 	}
 	if n := plan.Sites[0].IgnoredTypes[menuItemType]; n != 0 {
 		t.Errorf("%d converted menu entries are reported as ignored", n)
@@ -88,7 +90,7 @@ func TestClassicMenusWithoutPlaces(t *testing.T) {
 
 func TestMenuPlaces(t *testing.T) {
 	some := []*wpsrc.Post{{}}
-	menus := map[string][]*wpsrc.Post{"a": some, "b": some, "c": some}
+	menus := map[string][]*wpsrc.Post{"a": some, "b": some, "c": some, "big": {{}, {}}}
 	for _, tc := range []struct {
 		locations  map[string]string
 		main, foot string
@@ -98,11 +100,68 @@ func TestMenuPlaces(t *testing.T) {
 		{map[string]string{"sidebar-nav": "b", "social-footer": "c"}, "b", "c"},
 		{map[string]string{"primary": "empty", "footer": "b"}, "", "b"},
 		{map[string]string{"primary": "a", "footer": "a"}, "a", ""},
+		{map[string]string{"primary": "a", "primary_menu": "big"}, "big", ""},
+		{map[string]string{"primary": "a", "top": "big"}, "a", ""},
 		{map[string]string{"left": "a", "right": "b"}, "", ""},
 	} {
 		gotMain, gotFoot := menuPlaces(tc.locations, menus)
 		if gotMain != tc.main || gotFoot != tc.foot {
 			t.Errorf("menuPlaces(%v) = %q, %q; want %q, %q", tc.locations, gotMain, gotFoot, tc.main, tc.foot)
 		}
+	}
+}
+
+func TestThemeSettingsIgnoreCase(t *testing.T) {
+	options := strings.Replace(bizOptions, "'stylesheet','biz'", "'stylesheet','BIZ'", 1)
+	plan, _ := buildBizPlan(t, "", ","+options+themeMods(bizLocations), bizPosts(), classicMenusSQL)
+	if got := menuNames(plan); got != "main extra footer" {
+		t.Errorf("menus = %s", got)
+	}
+}
+
+func TestLinksOfASiteInASubfolder(t *testing.T) {
+	links := []string{
+		"http://b.test/", "http://b.test/blog/", "http://www.b.test/blog", "http://b.test/blog/about/#us", "http://b.test/blogger/",
+		"/legal/", "/blog/contact/", "http://b.test/blog/?p=3&amp;x=1#top", "/blog/?page_id=4", "http://b.test/blog/?p=999",
+		"http://b.test/blog/wp-content/uploads/a.png", "#x", "https://other.test/a/",
+	}
+	want := []string{
+		"http://b.test/", "/", "/", "/about/#us", "http://b.test/blogger/",
+		"http://b.test/legal/", "/contact/", "/about/#top", "/contact/", "/?p=999",
+		"/blog/wp-content/uploads/a.png", "#x", "https://other.test/a/",
+	}
+	content := ""
+	for _, l := range links {
+		content += `<a href="` + l + `">x</a> `
+	}
+	posts := append(bizPosts(), bizRow("6", "post", "links", "Links", content))
+	extra := `INSERT INTO wp_terms VALUES (50,'M','m',0);
+INSERT INTO wp_term_taxonomy VALUES (50,50,'nav_menu','',0,1);
+` + classicItemSQL(101, 1, 50, "Company", "custom", "custom", "101", "0", "http://b.test/") +
+		classicItemSQL(102, 2, 50, "Blog", "custom", "custom", "102", "0", "http://b.test/blog/") +
+		classicItemSQL(103, 3, 50, "About", "post_type", "page", "3", "0", "") +
+		classicItemSQL(104, 4, 50, "Used", "taxonomy", "category", "4", "0", "") +
+		classicItemSQL(105, 5, 50, "Short", "custom", "custom", "105", "0", "/blog/?p=4")
+	plan, _ := buildBizPlan(t, "", ",(30,'home','http://b.test/blog','yes')", posts, extra)
+	body := pageByID(t, plan, 6).Body
+	for i, w := range want {
+		if !strings.Contains(body, "[x]("+w+")") {
+			t.Errorf("%s should become %s:\n%s", links[i], w, body)
+		}
+	}
+	var got []string
+	for _, l := range plan.Menus.Menus[0].Links {
+		got = append(got, l.Name+" "+l.PageRef+l.URL)
+	}
+	if want := "Company http://b.test/, Blog /, About /pages/about, Used /categories/used/, Short /pages/contact"; strings.Join(got, ", ") != want {
+		t.Errorf("menu = %s\nwant   %s", strings.Join(got, ", "), want)
+	}
+}
+
+func TestShortlinkInContent(t *testing.T) {
+	posts := append(bizPosts(), bizRow("6", "post", "links", "Links", `<a href="http://b.test/?p=3">a</a> <a href="/?page_id=1">h</a>`))
+	plan, _ := buildBizPlan(t, "", ","+bizOptions, posts)
+	if got := pageByID(t, plan, 6).Body; got != "[a](/about/) [h](/)" {
+		t.Errorf("body = %s", got)
 	}
 }

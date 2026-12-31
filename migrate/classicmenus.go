@@ -81,7 +81,8 @@ func (p *planner) classicMenus(site *wpsrc.Site) (menus []menuSource) {
 }
 
 // menuPlaces picks a theme's main and footer menus by the names of the
-// places it shows them. Either is "" when no name tells.
+// places it shows them; of places named alike, the one with the biggest
+// menu. Either is "" when no name tells.
 func menuPlaces(locations map[string]string, menus map[string][]*wpsrc.Post) (mainSlug, footSlug string) {
 	var names, rest []string
 
@@ -98,9 +99,13 @@ func menuPlaces(locations map[string]string, menus map[string][]*wpsrc.Post) (ma
 	}
 	for _, word := range mainLocations {
 		for _, name := range rest {
-			if mainSlug == "" && containsAny(name, []string{word}) {
+			// A place left over from an older theme often has a small menu.
+			if containsAny(name, []string{word}) && len(menus[locations[name]]) > len(menus[mainSlug]) {
 				mainSlug = locations[name]
 			}
+		}
+		if mainSlug != "" {
+			break
 		}
 	}
 	if mainSlug == "" && len(rest) == 1 {
@@ -191,7 +196,7 @@ func (b *menuBuilder) classicItem(post *wpsrc.Post) (it *menuItem) {
 			name = humanize(object)
 		}
 	default:
-		target = strings.TrimSpace(post.MetaValue(menuItemURL))
+		target = b.rewrite(strings.TrimSpace(post.MetaValue(menuItemURL)))
 	}
 	it = b.item(name, target)
 end:

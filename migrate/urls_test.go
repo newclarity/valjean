@@ -127,7 +127,7 @@ func TestRewriterImageURLs(t *testing.T) {
 		linkMap: map[string]string{"/old/": "/new/"},
 		byPath:  map[string]*planned{},
 	}
-	rewrite := p.rewriter()
+	rewrite := p.rewriter(nil)
 	for in, want := range map[string]string{
 		"https://i0.wp.com/example.test/wp-content/uploads/2020/01/pic.png?resize=300%2C200&ssl=1": "/wp-content/uploads/2020/01/pic.png",
 		"https://i2.wp.com/www.example.test/wp-content/uploads/a.jpg?w=640":                        "/wp-content/uploads/a.jpg",

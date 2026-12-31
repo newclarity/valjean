@@ -6,6 +6,7 @@ import (
 	"regexp"
 	"sort"
 	"strconv"
+	"strings"
 )
 
 // Post types and statuses valjean cares about.
@@ -180,6 +181,27 @@ var (
 	reMenuLocation  = regexp.MustCompile(`s:\d+:"([^"]*)";(?:i:|s:\d+:")(\d+)`)
 )
 
+// themeMods is the active theme's settings. MySQL ignores case when WordPress
+// looks up an option, so a theme's folder may be renamed MyTheme to mytheme.
+func (s *Site) themeMods() (mods string) {
+	var name string
+	var ok bool
+
+	name = themeModsPrefix + s.Options[StylesheetOption]
+	mods, ok = s.Options[name]
+	if ok {
+		goto end
+	}
+	for key, value := range s.Options {
+		if strings.EqualFold(key, name) {
+			mods = value
+			break
+		}
+	}
+end:
+	return mods
+}
+
 // MenuLocations maps each place the active theme shows a classic menu, such
 // as "primary", to the menu's slug. Only a dump records them.
 func (s *Site) MenuLocations() (locations map[string]string) {
@@ -187,7 +209,7 @@ func (s *Site) MenuLocations() (locations map[string]string) {
 	var slug string
 
 	locations = map[string]string{}
-	m = reMenuLocations.FindStringSubmatch(s.Options[themeModsPrefix+s.Options[StylesheetOption]])
+	m = reMenuLocations.FindStringSubmatch(s.themeMods())
 	if m == nil {
 		goto end
 	}

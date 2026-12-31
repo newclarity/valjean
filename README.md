@@ -6,7 +6,7 @@ Valjean reads a WordPress **WXR export** (Tools → Export), a **mysqldump** of 
 
 - **Old URLs keep working.** Each page keeps its WordPress URL. Old slugs, attachment pages, category and tag archives, and redirects you supply all become Hugo aliases or entries in `static/redirects.json`. Valjean can also write `_redirects` (Netlify, Cloudflare Pages), `.htaccess` (Apache) and nginx files.
 - **Content converts to Markdown.** Classic-editor and Gutenberg posts, captions, code blocks from the common highlighters, footnotes, embeds and in-page anchors all convert, and editor leftovers are cleaned up. See [Content](#content).
-- **Links between your posts are rewritten.** A link to any of your domains becomes site-relative. A link to a post that moved points at its new URL.
+- **Links between your posts are rewritten.** A link to any of your domains becomes site-relative. A link to a post that moved points at its new URL, and an old `/?p=123` link at the post itself. When WordPress was in a subfolder, such as `example.com/blog`, links within it lose the folder, and links to the rest of `example.com` stay full URLs.
 - **Media is copied.** Files come from a copy of the old web root if you have one. Otherwise Valjean downloads them from the live site, one at a time with a pause between requests, and reports anything it could not find. A missing resized copy such as `photo-300x200.jpg` is replaced by its original (`photo.jpg`, then `photo-scaled.jpg`), and the links follow. Jetpack Photon URLs (`i0.wp.com/yoursite/...`) and resizing queries such as `?resize=` on media links are turned back into plain links to the file.
 - **Extensions add what Valjean lacks.** An extension converts a WordPress plugin's shortcodes, or adds commands. See [Extensions](#extensions).
 - **DNS and redirects at Cloudflare.** Valjean can move your domain's DNS to Cloudflare without losing a record, and set up real 301 redirects there. See [Cloudflare](#cloudflare).
@@ -298,7 +298,7 @@ Valjean turns WordPress menus into Hugo menus, with their submenus, and adds the
 - **Classic themes:** every menu under Appearance → Menus that has entries. The one in the theme's main place, such as `primary`, is named `main`, and the one in its footer `footer`. Only a database dump records those places; with just a WXR export, a site's only menu becomes `main`.
 - **Block themes:** the menus the theme's header, footer and templates showed. The header's only menu is named `main` and the footer's only menu `footer`.
 
-Any other menu keeps its WordPress slug. An entry for a page, post or category that is gone or unpublished is left out. "Open link in a new tab" and CSS classes aren't kept.
+When a classic theme has several places with similar names, such as `primary` and `primary_menu`, the biggest menu becomes `main`. Any other menu keeps its WordPress slug. An entry for a page, post or category that is gone or unpublished is left out, and so is one for a category, tag or other term that no converted page uses; `check` lists those. "Open link in a new tab" and CSS classes aren't kept.
 
 As with permalinks, Valjean adds menus only when the file exists and sets none yet. Otherwise it leaves the file alone, and `check -v 2` prints the menus for you to add.
 

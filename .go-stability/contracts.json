@@ -435,6 +435,7 @@
         "location = %s { return 301 %s; }\n": "inherit",
         "map \"$uri:$arg_%s\" $valjean_%s {\n  default \"\";\n": "inherit",
         "markdown conversion failed, kept HTML: %v": "inherit",
+        "menu entries left out, since no converted page is in the category, tag or other term they list: %s": "inherit",
         "meta %s holds a serialized PHP value; left out of front matter": "inherit",
         "missing required sentinel error": "inherit",
         "odd number of key-value arguments": "inherit",

@@ -168,6 +168,7 @@ type planned struct {
 type planner struct {
 	plan     *Plan
 	hosts    *hosts
+	homes    []siteHome
 	linkMap  map[string]string   // pathKey(old path) → new path
 	byPath   map[string]*planned // pathKey(new path) → entry
 	entries  []*planned
@@ -176,10 +177,12 @@ type planner struct {
 	mojibake map[string][]mojibakePost
 	authors  map[*SitePlan]int
 	explicit map[string]map[string]string
-	mediaRE  *mediaMatcher
-	rules    []linkRule
-	pipeline ShortcodePipeline
-	ctx      context.Context
+	// emptyTerms are the old paths, as path keys, of terms no page uses.
+	emptyTerms map[string]bool
+	mediaRE    *mediaMatcher
+	rules      []linkRule
+	pipeline   ShortcodePipeline
+	ctx        context.Context
 
 	// theme, homeSite and the rest come from planHome.
 	theme    *blockTheme
@@ -217,17 +220,18 @@ func BuildPlan(args PlanArgs) (plan *Plan, err error) {
 		Extended:  map[string]int{},
 	}
 	p = &planner{
-		plan:     plan,
-		linkMap:  map[string]string{},
-		byPath:   map[string]*planned{},
-		media:    map[string]*MediaRef{},
-		metaKeys: map[string]*metaKey{},
-		mojibake: map[string][]mojibakePost{},
-		authors:  map[*SitePlan]int{},
-		explicit: explicitNames(args.Specs),
-		pipeline: args.Shortcodes,
-		ctx:      args.Context,
-		used:     map[*wpsrc.Post]bool{},
+		plan:       plan,
+		linkMap:    map[string]string{},
+		byPath:     map[string]*planned{},
+		media:      map[string]*MediaRef{},
+		metaKeys:   map[string]*metaKey{},
+		mojibake:   map[string][]mojibakePost{},
+		authors:    map[*SitePlan]int{},
+		explicit:   explicitNames(args.Specs),
+		pipeline:   args.Shortcodes,
+		ctx:        args.Context,
+		used:       map[*wpsrc.Post]bool{},
+		emptyTerms: map[string]bool{},
 	}
 	if p.ctx == nil {
 		p.ctx = context.Background()
@@ -247,6 +251,7 @@ func BuildPlan(args PlanArgs) (plan *Plan, err error) {
 	if err != nil {
 		goto end
 	}
+	p.homes = siteHomes(plan.Sites)
 	p.mediaRE, err = newMediaMatcher(uploads)
 	if err != nil {
 		goto end
@@ -547,42 +552,6 @@ end:
 	return file
 }
 
-// rewriter returns the link rewriter for a site's content: links to any of
-// the sites become site-relative, and links to moved items point at their
-// new paths.
-func (p *planner) rewriter() func(string) string {
-	return func(u string) (out string) {
-		var path, base, suffix, mapped string
-		var ok bool
-
-		out = u
-		path = p.hosts.localPath(unwrapPhoton(u))
-		if path == "" {
-			if !strings.HasPrefix(u, "/") || strings.HasPrefix(u, "//") {
-				goto end
-			}
-			path = u
-		}
-		base, suffix = splitSuffix(path)
-		if isMediaPath(base) {
-			// Resizing queries such as ?resize=300,200 mean nothing to a
-			// static host; keep only a #fragment.
-			suffix = fragmentOf(suffix)
-		}
-		mapped, ok = p.linkMap[pathKey(base)]
-		if !ok {
-			mapped, ok = p.ruleTarget(base)
-		}
-		if ok {
-			out = mapped + suffix
-			goto end
-		}
-		out = base + suffix
-	end:
-		return out
-	}
-}
-
 // ruleTarget follows the first redirect rule that matches path, and reports
 // the result only when it lands on a converted or redirected path, so a link
 // is never pointed at a page that does not exist.
@@ -637,7 +606,7 @@ func (p *planner) convertEntry(e *planned) {
 
 	post = e.post
 	key = e.site.Spec.Key
-	rewrite = p.rewriter()
+	rewrite = p.rewriter(e.site)
 	c = &converter{
 		rewrite: rewrite,
 		warn: func(format string, args ...any) {

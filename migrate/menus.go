@@ -250,6 +250,9 @@ func (p *planner) planMenus() (err error) {
 		built = append(built, src)
 		h.Menus = append(h.Menus, Menu{Links: links})
 	}
+	if len(b.dropped) > 0 {
+		p.problem(b.key, "", "menu entries left out, since no converted page is in the category, tag or other term they list: %s", strings.Join(b.dropped, ", "))
+	}
 	if len(h.Menus) == 0 {
 		goto end
 	}
@@ -318,6 +321,8 @@ type menuBuilder struct {
 	refs map[string]string
 	// pages are the published pages under each parent, in WordPress's order.
 	pages map[int][]*wpsrc.Post
+	// dropped are the labels of entries for categories no page uses.
+	dropped []string
 }
 
 func newMenuBuilder(p *planner) (b *menuBuilder) {
@@ -328,7 +333,7 @@ func newMenuBuilder(p *planner) (b *menuBuilder) {
 		planner: p,
 		key:     p.homeSite.Spec.Key,
 		site:    p.homeSite.Source.Site,
-		rewrite: p.rewriter(),
+		rewrite: p.rewriter(p.homeSite),
 		refs:    map[string]string{},
 		pages:   map[int][]*wpsrc.Post{},
 	}
@@ -401,7 +406,11 @@ func (b *menuBuilder) items(blocks []*block) (items []*menuItem) {
 	for _, bl := range blocks {
 		switch bl.name {
 		case "navigation-link", "navigation-submenu":
+			before := len(b.dropped)
 			it = b.linkItem(bl)
+			if it == nil && len(b.dropped) > before {
+				items = append(items, b.items(bl.children)...)
+			}
 			if it == nil {
 				continue
 			}
@@ -426,7 +435,7 @@ func (b *menuBuilder) linkItem(bl *block) (it *menuItem) {
 	var post *wpsrc.Post
 
 	name = bl.text("label")
-	target = bl.text("url")
+	target = b.rewrite(bl.text("url"))
 	if bl.text("kind") == "post-type" && bl.number("id") != 0 {
 		// WordPress takes a post's URL from its ID; url: may be out of date.
 		post = b.site.Posts[bl.number("id")]
@@ -463,15 +472,21 @@ end:
 	return target
 }
 
+// item is an entry for a path of the new site, an old path that redirects or
+// another site's URL; or nil for the page of a category nothing uses.
 func (b *menuBuilder) item(name, target string) (it *menuItem) {
 	var ref string
 	var ok bool
 
-	it = &menuItem{link: MenuLink{Name: firstText(menuText(name), target)}}
+	name = firstText(menuText(name), target)
+	if strings.HasPrefix(target, "/") && b.planner.emptyTerms[pathKey(target)] {
+		b.dropped = append(b.dropped, name)
+		goto end
+	}
+	it = &menuItem{link: MenuLink{Name: name}}
 	if target == "" {
 		target = "#"
 	}
-	target = b.rewrite(target)
 	if strings.HasPrefix(target, "/") {
 		// Link straight to where an old URL, such as a category's, went.
 		target = firstText(b.planner.plan.Redirects.Exact[pathKey(target)], target)
@@ -509,6 +524,9 @@ func (b *menuBuilder) pageItems(parent int, seen map[int]bool) (items []*menuIte
 			continue
 		}
 		it = b.item(post.Title, target)
+		if it == nil {
+			continue
+		}
 		it.children = b.pageItems(post.ID, seen)
 		items = append(items, it)
 	}
