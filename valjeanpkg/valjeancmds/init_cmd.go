@@ -31,7 +31,7 @@ func NewInitCmd() cliutil.Command {
 		ArgDefs: []*cliutil.ArgDef{
 			{
 				Name:     "sources",
-				Usage:    "WXR exports (.xml) and database dumps (.sql); files for the same site are combined",
+				Usage:    "WXR exports (.xml) and database dumps (.sql, or compressed as .gz, .zip or .tar.gz); files for the same site are combined",
 				Required: true,
 				Strings:  &c.sources,
 				Example:  "export.xml",

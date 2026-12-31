@@ -256,13 +256,13 @@ end:
 }
 
 // isDumpFile tells a SQL dump from a WXR export by extension, else by
-// content. A .gz file is taken to be a compressed dump.
+// content. A compressed file or archive is taken to hold a dump.
 func isDumpFile(src dt.Filepath) (isDump bool, err error) {
 	var data []byte
 	var head []byte
 
 	switch strings.ToLower(string(src.Ext())) {
-	case ".sql", ".gz":
+	case ".sql", ".gz", ".tgz", ".zip":
 		isDump = true
 		goto end
 	case ".xml", ".wxr":

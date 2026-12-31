@@ -1,6 +1,8 @@
 package wpsrc
 
 import (
+	"archive/tar"
+	"archive/zip"
 	"bytes"
 	"compress/gzip"
 	"errors"
@@ -56,6 +58,81 @@ func TestLoadDumpGzip(t *testing.T) {
 	if prefix != "wp_" || len(site.Posts) != 7 {
 		t.Errorf("prefix = %q, posts = %d; want wp_ and 7", prefix, len(site.Posts))
 	}
+}
+
+// TestLoadDumpArchives reads the fixture from archives that hold other files
+// too, and refuses one with no dump in it or several.
+func TestLoadDumpArchives(t *testing.T) {
+	plain, err := os.ReadFile(string(fixtureDir + "db.sql"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	others := []string{"readme.txt", "__MACOSX/._db.sql"}
+	tests := []struct {
+		name  string
+		files []string
+		want  error
+	}{
+		{"one dump", append([]string{"backup/DB.SQL"}, others...), nil},
+		{"no dump", others, ErrNoSQLFile},
+		{"two dumps", append([]string{"a.sql", "b.sql"}, others...), ErrManySQLFiles},
+	}
+	for _, tt := range tests {
+		for kind, archive := range map[string]func(*testing.T, []string, []byte) []byte{"zip": zipOf, "tar.gz": tarOf} {
+			t.Run(tt.name+" "+kind, func(t *testing.T) {
+				fp := filepath.Join(t.TempDir(), "backup."+kind)
+				if err := os.WriteFile(fp, archive(t, tt.files, plain), 0o644); err != nil {
+					t.Fatal(err)
+				}
+				site, _, err := LoadDump(LoadDumpArgs{Filepath: dt.Filepath(fp)})
+				if !errors.Is(err, tt.want) {
+					t.Fatalf("LoadDump() error = %v, want %v", err, tt.want)
+				}
+				if err == nil && len(site.Posts) != 7 {
+					t.Errorf("posts = %d, want 7", len(site.Posts))
+				}
+			})
+		}
+	}
+}
+
+func zipOf(t *testing.T, names []string, data []byte) []byte {
+	t.Helper()
+	var buf bytes.Buffer
+	zw := zip.NewWriter(&buf)
+	for _, name := range names {
+		w, err := zw.Create(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err = w.Write(data); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := zw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return buf.Bytes()
+}
+
+func tarOf(t *testing.T, names []string, data []byte) []byte {
+	t.Helper()
+	var buf bytes.Buffer
+	gw := gzip.NewWriter(&buf)
+	tw := tar.NewWriter(gw)
+	for _, name := range names {
+		err := tw.WriteHeader(&tar.Header{Name: name, Mode: 0o644, Size: int64(len(data))})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err = tw.Write(data); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := errors.Join(tw.Close(), gw.Close()); err != nil {
+		t.Fatal(err)
+	}
+	return buf.Bytes()
 }
 
 func TestLoadDumpWrongPrefix(t *testing.T) {

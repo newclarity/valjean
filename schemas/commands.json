@@ -418,7 +418,7 @@
         "arguments": [
           {
             "name": "sources",
-            "description": "WXR exports (.xml) and database dumps (.sql); files for the same site are combined",
+            "description": "WXR exports (.xml) and database dumps (.sql, or compressed as .gz, .zip or .tar.gz); files for the same site are combined",
             "required": true,
             "min": 1
           }

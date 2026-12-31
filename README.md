@@ -82,7 +82,7 @@ valjean convert example.com.yaml
 
 ### Why a database dump?
 
-WXR exports are often incomplete. On real sites they can miss posts, attachments and metadata. A mysqldump (or phpMyAdmin SQL export) is the whole database. Give both when you can: the dump is the source of truth, and the WXR fills in anything the dump lacks. A dump may be gzip-compressed, whatever its name. When one dump holds several WordPress sites, such as a multisite network or two installs sharing a database, `init` writes a site file for each, named after its domain, and prints the `convert` command for each. To merge some of them into one Hugo site, list their site files in one `convert`.
+WXR exports are often incomplete. On real sites they can miss posts, attachments and metadata. A mysqldump (or phpMyAdmin SQL export) is the whole database. Give both when you can: the dump is the source of truth, and the WXR fills in anything the dump lacks. A dump may be compressed as `.gz`, `.zip` or `.tar.gz`, as long as an archive holds one `.sql` file. When one dump holds several WordPress sites, such as a multisite network or two installs sharing a database, `init` writes a site file for each, named after its domain, and prints the `convert` command for each. To merge some of them into one Hugo site, list their site files in one `convert`.
 
 ## Content
 

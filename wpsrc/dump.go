@@ -1,9 +1,6 @@
 package wpsrc
 
 import (
-	"bufio"
-	"bytes"
-	"compress/gzip"
 	"io"
 	"os"
 	"regexp"
@@ -74,7 +71,7 @@ type LoadDumpArgs struct {
 }
 
 // LoadDump reads a site from a mysqldump or phpMyAdmin SQL export, which
-// may be gzip-compressed. It reads ReadBuffer bytes at a time and keeps only
+// may be compressed with gzip or in a zip or tar archive. It reads ReadBuffer bytes at a time and keeps only
 // the rows valjean uses.
 func LoadDump(args LoadDumpArgs) (site *Site, prefix string, err error) {
 	var dump *sqlDump
@@ -577,30 +574,6 @@ func addDumpAuthors(site *Site, t *sqlTable) {
 			site.AuthorNames[id] = row["display_name"]
 		}
 	}
-}
-
-// gzipMagic starts every gzip file.
-var gzipMagic = []byte{0x1f, 0x8b}
-
-// dumpReader reads f, decompressing it when it is gzip, whatever its name.
-func dumpReader(f io.Reader) (r io.Reader, err error) {
-	var br *bufio.Reader
-	var head []byte
-
-	br = bufio.NewReader(f)
-	r = br
-	head, err = br.Peek(len(gzipMagic))
-	if err != nil {
-		// A file shorter than the magic number is not gzip.
-		err = nil
-		goto end
-	}
-	if !bytes.Equal(head, gzipMagic) {
-		goto end
-	}
-	r, err = gzip.NewReader(br)
-end:
-	return r, err
 }
 
 // closeDump closes a dump file, reporting a failure only when nothing else

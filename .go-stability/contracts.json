@@ -871,6 +871,8 @@
         "reading database dump": "inherit",
         "several WordPress table prefixes found in dump; set table_prefix": "inherit",
         "table not found in dump": "inherit",
+        "the archive holds no .sql file": "inherit",
+        "the archive holds several .sql files; unpack it and give the one with your WordPress tables": "inherit",
         "trailing key without value": "inherit"
       }
     },
