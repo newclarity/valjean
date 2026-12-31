@@ -218,6 +218,13 @@ func TestInit(t *testing.T) {
 	if res.Err != nil {
 		t.Errorf("init --force failed: %v", res.Err)
 	}
+	if strings.Contains(string(data), "# items:") {
+		t.Errorf("site file has settings that only --full should write:\n%s", data)
+	}
+	res = run(t, append([]string{"init", "--force", "--full", "--dir", dir}, sources...)...)
+	if res.Err != nil || !strings.Contains(readFile(t, filepath.Join(dir, "example.test.yaml")), "\n# items:\n") {
+		t.Errorf("init --full: err = %v, or no commented settings", res.Err)
+	}
 	res = run(t, "dns", "check", filepath.Join(dir, "example.test.yaml"))
 	if !errors.Is(res.Err, dns.ErrMistakes) || !strings.Contains(res.Stdout, "is the website today") {
 		t.Errorf("dns check of a new site file: err = %v, stdout:\n%s", res.Err, res.Stdout)

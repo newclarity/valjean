@@ -35,6 +35,8 @@ type StarterArgs struct {
 	Warn func(format string, args ...any)
 	// DNS, when set, writes the dns: part of a site file.
 	DNS func(sf *StarterFile, hosts []string) (text string, err error)
+	// Full writes every setting into the site files, commented out.
+	Full bool
 }
 
 // StarterFile is one site file to write.
@@ -195,6 +197,7 @@ func (sf *StarterFile) draft(args StarterArgs) (err error) {
 		TablePrefix: result.TablePrefix,
 		Terms:       map[string]map[string]int{},
 		TermNames:   result.Site.TermNames,
+		Full:        args.Full,
 	}
 	for _, post := range result.Site.Posts {
 		sf.count(post, &sa)

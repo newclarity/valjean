@@ -101,7 +101,7 @@ WXR exports are often incomplete. On real sites they can miss posts, attachments
 
 | Command | What it does |
 |---|---|
-| `valjean init <export.xml\|dump.sql>...` | Writes a site file for each WordPress site in the sources. Files for the same site are grouped by their home URL, and a dump holding several sites gets a file for each. It looks up each domain's DNS to draft the `dns:` part. `--dir` picks where the files go, and `--table-prefix` picks one site of such a dump. |
+| `valjean init <export.xml\|dump.sql>...` | Writes a site file for each WordPress site in the sources. Files for the same site are grouped by their home URL, and a dump holding several sites gets a file for each. It looks up each domain's DNS to draft the `dns:` part. `--full` also writes every other setting, commented out. `--dir` picks where the files go, and `--table-prefix` picks one site of such a dump. |
 | `valjean check <site.yaml>...` | Plans and reports, writing nothing, including the [URL coverage](#url-coverage) summary and every old URL nothing answers. `-v 2` also lists each renamed slug, missing media file and covered URL. |
 | `valjean convert <site.yaml>...` | Writes the Hugo site. `--throttle 2s` sets the pause between media downloads. `--dry-run` behaves like `check`. |
 | `valjean conflicts apply <site.yaml>...` | Copies your choices from the site's `.url-conflicts.json` into the site file, then removes it. See [Posts with the same URL](#posts-with-the-same-url). |
@@ -127,7 +127,7 @@ Global flags: `--site/-s <dir>` is the Hugo site to write into (default: the cur
 
 ## Site file
 
-A site file describes one WordPress site. `init` writes a commented one, and paths in it are relative to the file itself. Here is every key:
+A site file describes one WordPress site. `init` writes one with what every site needs, and `init --full` adds every other setting, commented out. Paths in it are relative to the file itself. Here is every key:
 
 ```yaml
 key: example                 # short id; lowercase letters, digits, dashes

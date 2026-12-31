@@ -17,6 +17,7 @@ type InitCmd struct {
 	sources     []string
 	outDir      string
 	tablePrefix string
+	full        bool
 }
 
 // NewInitCmd builds the init command.
@@ -24,7 +25,7 @@ func NewInitCmd() cliutil.Command {
 	c := &InitCmd{}
 	c.CmdBase = cliutil.NewCmdBase(cliutil.CmdArgs{
 		Name:        "init",
-		Usage:       "init [--dir <dir>] [--table-prefix <prefix>] <export.xml|dump.sql>...",
+		Usage:       "init [--dir <dir>] [--full] [--table-prefix <prefix>] <export.xml|dump.sql>...",
 		Description: "Draft a site file (<domain>.yaml) for each WordPress site in a WXR export and/or mysqldump",
 		Order:       1,
 		ArgDefs: []*cliutil.ArgDef{
@@ -41,6 +42,7 @@ func NewInitCmd() cliutil.Command {
 				Name: "init",
 				FlagDefs: []cliutil.FlagDef{
 					{Name: "dir", Shortcut: 'd', Usage: "Directory to write site files into", DefaultString: ".", String: &c.outDir},
+					{Name: "full", Usage: "Write every setting, with the ones most sites don't need commented out", Bool: &c.full},
 					{Name: "table-prefix", Usage: "Table prefix in the dump, when it holds more than one WordPress install", String: &c.tablePrefix},
 				},
 			},
@@ -48,6 +50,7 @@ func NewInitCmd() cliutil.Command {
 		Examples: []cliutil.Example{
 			{Descr: "Start from a WXR export", Cmd: "valjean init export.xml"},
 			{Descr: "Start from a WXR export and a database dump of the same site", Cmd: "valjean init export.xml db.sql"},
+			{Descr: "Write every setting a site file can have, not only the ones to start with", Cmd: "valjean init --full export.xml"},
 		},
 	})
 	return c
@@ -59,6 +62,7 @@ func (c *InitCmd) Handle(args cliutil.HandleArgs) error {
 		Sources:     c.sources,
 		OutDir:      c.outDir,
 		TablePrefix: c.tablePrefix,
+		Full:        c.full,
 		Options:     args.OptionsAs[*valjean.Options](),
 		Writer:      args.Writer,
 		Context:     args.Context,

@@ -294,9 +294,11 @@ type InitArgs struct {
 	Sources     []string
 	OutDir      string
 	TablePrefix string
-	Options     *Options
-	Writer      cliutil.Writer
-	Context     context.Context
+	// Full writes every setting, commented out.
+	Full    bool
+	Options *Options
+	Writer  cliutil.Writer
+	Context context.Context
 }
 
 // Init drafts one site file per WordPress site found in the sources.
@@ -319,6 +321,7 @@ func Init(args InitArgs) (err error) {
 		Sources:     fps,
 		OutDir:      outDir,
 		TablePrefix: args.TablePrefix,
+		Full:        args.Full,
 		Warn: func(format string, a ...any) {
 			args.Writer.Printf("warning: %s\n", fmt.Sprintf(format, a...))
 		},

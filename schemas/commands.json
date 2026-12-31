@@ -404,6 +404,10 @@
             }
           },
           {
+            "name": "--full",
+            "description": "Write every setting, with the ones most sites don't need commented out"
+          },
+          {
             "name": "--table-prefix",
             "description": "Table prefix in the dump, when it holds more than one WordPress install",
             "value": {

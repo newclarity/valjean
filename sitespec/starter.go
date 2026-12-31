@@ -26,16 +26,109 @@ type StarterArgs struct {
 	UndashedCount int
 	// DNS is the text of the dns: part, from dns.Draft, or a comment.
 	DNS string
+	// Full adds every other setting, commented out.
+	Full bool
 }
 
+// setting is part of a site file that Starter writes only when asked for all
+// of it, commented out.
+type setting struct {
+	note string
+	yaml string
+}
+
+// moreSources goes inside sources:.
+var moreSources = []setting{
+	{"A copy of the old web root. Media comes from here, or else from the live site.", "docroot: public_html"},
+	{"Only when the site served its uploads from another path.", "uploads_url_path: /wp-content/uploads/"},
+}
+
+// moreTaxonomies goes inside taxonomies:, as examples of what a taxonomy takes.
+var moreTaxonomies = []setting{
+	{"More that a taxonomy can do: rename a term, give it several, drop it, name a new slug.", `category:
+  terms:
+    tutorials: how-to
+    golang: [go, tags:golang]
+    uncategorized: []
+  names:
+    how-to: How-To`},
+	{"Leave out a whole taxonomy.", "post_format:\n  skip: true"},
+}
+
+// moreSettings are the rest of a site file's parts, in the README's order.
+var moreSettings = []setting{
+	{"The kinds of post to convert. Add your custom post types.", "post_types: [post, page]"},
+	{"Terms to add to every page, by Hugo taxonomy.", "add_terms:\n  categories: [archive]"},
+	{"Authors' names, by the slug in their /author/ URL.", "authors:\n  jane-doe: Jane Doe"},
+	{"Extra fields to copy into front matter, as WordPress key: Hugo field. An empty\nfield keeps the key. convert lists your keys in .valjean/meta-keys.tsv.", `meta:
+  _yoast_wpseo_metadesc: description
+  subtitle: ""`},
+	{"Exceptions for single posts and pages, by WordPress path or post ID.\naction is draft, skip or redirect. set replaces an item's terms.", `items:
+  - path: /about/
+    action: draft
+  - path: /sample-page/
+    action: redirect
+    to: /
+  - path: /2010/hello-world/
+    url: /hello/
+    terms:
+      categories: {add: [news], remove: [uncategorized]}
+      tags: {set: [welcome]}
+    front_matter:
+      featured: true
+  - id: 42
+    url: /hello-2/`},
+	{"Redirects from outside WordPress. rules are regular expressions, and files are\nTSV files. The keys from old_urls on are for `valjean redirects build`.", `redirects:
+  exact:
+    /old-page/: /new-page/
+  rules:
+    - {from: '/blog(/.*)', to: '/$1'}
+  files:
+    - {path: old-urls.tsv, old: old_url, new: new_path}
+  old_urls:
+    - {path: logged-paths.txt}
+    - {path: older-blog.tsv, column: url}
+  skip:
+    - '^/wp-'
+  term_pages:
+    tags: /archive/tags/`},
+}
+
+// moreServices goes after the dns: part.
+var moreServices = setting{"Redirects at Cloudflare, for `valjean services`. What each key does:\nhttps://github.com/newclarity/valjean#cloudflare-redirects", `services:
+  domain: example.com
+  config_dir: valjean
+  host: {provider: github-pages}
+  dns: {provider: cloudflare}
+  analytics: {provider: cloudflare}
+  cloudflare: {plan: free}
+  bulk_redirects:
+    file: .valjean/redirect-list.tsv
+    list: example_com_old_urls
+    ref: example_com_old_urls
+    live_checks: ['^/[0-9]{4}/']
+  wildcard_redirects:
+    - ref: old-feeds
+      description: Old WordPress feeds
+      path: ['*/feed', '*/feed/*']
+      except: [/feed, /feed/]
+      target: /feed/
+      same_host: true
+      live_check: /comments/feed/
+  remove_redirects: [old-rule]`}
+
 // Starter returns the text of a starter site file: what every site needs, and
-// nothing about settings that only some do, which are in the README.
+// nothing about settings that only some do, unless args.Full asks for them.
 func Starter(args StarterArgs) string {
 	var b strings.Builder
 
 	b.WriteString("# What Valjean knows about your WordPress site. Check the domains, categories\n")
 	b.WriteString("# and tags, then run `valjean check` with this file's name.\n")
-	b.WriteString("# Everything else you can set: https://github.com/newclarity/valjean#site-file\n\n")
+	b.WriteString("# Everything else you can set: https://github.com/newclarity/valjean#site-file\n")
+	if args.Full {
+		b.WriteString("# A setting that starts with # does nothing until you take the # away.\n")
+	}
+	b.WriteString("\n")
 	fmt.Fprintf(&b, "key: %s\n\n", yamlScalar(args.Key))
 	b.WriteString("# Every address the site has had, the current one first.\n")
 	b.WriteString("domains:\n")
@@ -47,15 +140,36 @@ func Starter(args StarterArgs) string {
 	writeSource(&b, "wxr", args.WXR)
 	writeSource(&b, "dump", args.Dump)
 	writeSource(&b, "table_prefix", args.TablePrefix)
+	if args.Full {
+		writeSettings(&b, "  ", moreSources)
+	}
 	b.WriteString("\n")
 	writeTaxonomies(&b, args)
-	if args.UndashedCount > 0 {
+	if args.UndashedCount > 0 || args.Full {
 		fmt.Fprintf(&b, "# %d post(s) have slugs that lost their dashes. true puts the dashes back and\n", args.UndashedCount)
 		b.WriteString("# redirects the old URLs.\n")
 		fmt.Fprintf(&b, "slugs:\n  redash: %t\n\n", args.Redash)
 	}
+	if args.Full {
+		for _, s := range moreSettings {
+			writeSettings(&b, "", []setting{s})
+			b.WriteString("\n")
+		}
+	}
 	b.WriteString(args.DNS)
+	if args.Full {
+		writeSettings(&b, "", []setting{moreServices})
+	}
 	return b.String()
+}
+
+// writeSettings writes each setting commented out, after its note.
+func writeSettings(b *strings.Builder, indent string, settings []setting) {
+	for _, s := range settings {
+		for _, line := range strings.Split(s.note+"\n"+s.yaml, "\n") {
+			b.WriteString(indent + "# " + line + "\n")
+		}
+	}
 }
 
 func writeSource(b *strings.Builder, key, value string) {
@@ -69,7 +183,13 @@ func writeTaxonomies(b *strings.Builder, args StarterArgs) {
 	var slugs []string
 	var counts map[string]int
 
+	if len(args.Terms) == 0 && !args.Full {
+		return
+	}
 	if len(args.Terms) == 0 {
+		writeSettings(b, "", []setting{{"Your export has no categories or tags. To set up some:", "taxonomies:"}})
+		writeSettings(b, "  ", moreTaxonomies)
+		b.WriteString("\n")
 		return
 	}
 	b.WriteString("# Your categories and tags, as old: new. Change the right side to rename one,\n")
@@ -95,6 +215,9 @@ func writeTaxonomies(b *strings.Builder, args StarterArgs) {
 			fmt.Fprintf(b, "      %s: %s  # %d, %s\n", yamlScalar(slug), yamlScalar(slug),
 				counts[slug], strings.ReplaceAll(html.UnescapeString(args.TermNames[name][slug]), "\n", " "))
 		}
+	}
+	if args.Full {
+		writeSettings(b, "  ", moreTaxonomies)
 	}
 	b.WriteString("\n")
 }

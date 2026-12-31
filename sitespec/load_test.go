@@ -5,9 +5,13 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"regexp"
+	"slices"
+	"strings"
 	"testing"
 
 	"github.com/mikeschinkel/go-dt"
+	"github.com/newclarity/valjean/services/dns"
 )
 
 func writeSpec(t *testing.T, name, text string) dt.Filepath {
@@ -130,6 +134,57 @@ func TestStarterParses(t *testing.T) {
 	if spec.Sources.TablePrefix != "wp_" || spec.Taxonomies["category"].Hugo != "categories" {
 		t.Errorf("starter values lost: %+v", spec)
 	}
+}
+
+// TestStarterFull checks that the full starter loads with every setting turned
+// on, and that no key of the site file is missing from it.
+func TestStarterFull(t *testing.T) {
+	args := StarterArgs{Key: "s", Domains: []string{"s.test"}, WXR: "x.xml", Dump: "x.sql", TablePrefix: "wp_", Full: true}
+	_, err := Load(writeSpec(t, "s.yaml", Starter(args)))
+	if err != nil {
+		t.Errorf("the full starter does not load: %v", err)
+	}
+	text := "key: s\ndomains: [s.test]\nslugs: {redash: true}\nsources:\n  wxr: x.xml\n  dump: x.sql\n  table_prefix: wp_\n"
+	indented := func(settings []setting) {
+		for _, s := range settings {
+			text += "  " + strings.ReplaceAll(s.yaml, "\n", "\n  ") + "\n"
+		}
+	}
+	indented(moreSources)
+	text += "taxonomies:\n  post_tag:\n    hugo: tags\n"
+	indented(moreTaxonomies)
+	for _, s := range append(slices.Clone(moreSettings), moreServices) {
+		text += s.yaml + "\n"
+	}
+	_, err = Load(writeSpec(t, "s.yaml", text))
+	if err != nil {
+		t.Errorf("the settings do not load: %v\n%s", err, text)
+	}
+	for _, key := range yamlKeys(reflect.TypeFor[Spec](), map[reflect.Type]bool{}) {
+		if key != "dns" && !regexp.MustCompile(`(^|[\s{,])`+key+":").MatchString(text) {
+			t.Errorf("the full starter lacks the setting %q", key)
+		}
+	}
+}
+
+// yamlKeys lists the YAML keys of a type and the types in it, except those of
+// the dns: part, which dns.Draft writes.
+func yamlKeys(typ reflect.Type, seen map[reflect.Type]bool) (keys []string) {
+	for typ.Kind() == reflect.Pointer || typ.Kind() == reflect.Slice || typ.Kind() == reflect.Map {
+		typ = typ.Elem()
+	}
+	if typ.Kind() != reflect.Struct || seen[typ] || typ == reflect.TypeFor[dns.Section]() {
+		return nil
+	}
+	seen[typ] = true
+	for f := range typ.Fields() {
+		key, _, _ := strings.Cut(f.Tag.Get("yaml"), ",")
+		if key == "-" || key == "" {
+			continue
+		}
+		keys = append(append(keys, key), yamlKeys(f.Type, seen)...)
+	}
+	return keys
 }
 
 func TestNoSources(t *testing.T) {

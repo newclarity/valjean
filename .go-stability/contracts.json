@@ -1026,6 +1026,7 @@
       "since": "v0.2.0 (2026-12-23)",
       "members": {
         "--dir": "inherit",
+        "--full": "inherit",
         "--table-prefix": "inherit",
         "exit 0": "inherit",
         "exit 1": "inherit",
