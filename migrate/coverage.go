@@ -50,7 +50,7 @@ var internalTypes = map[string]bool{
 	"oembed_cache": true, "user_request": true, "revision": true,
 	"wp_block": true, "wp_template": true, "wp_template_part": true,
 	"wp_global_styles": true, "wp_navigation": true, "wp_font_family": true,
-	"wp_font_face": true,
+	"wp_font_face": true, contactForm7Type: true, jetpackFormType: true,
 }
 
 // OldURL is one URL the WordPress site answered, and what it leads to now.

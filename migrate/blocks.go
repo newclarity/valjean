@@ -144,7 +144,7 @@ type DroppedBlock struct {
 }
 
 // findDroppedBlocks records the blocks a post's content uses that leave
-// nothing behind, and warns of each form among them.
+// nothing behind.
 func (p *planner) findDroppedBlocks(e *planned, content string) {
 	var counts map[string]int
 	var names []string
@@ -154,8 +154,8 @@ func (p *planner) findDroppedBlocks(e *planned, content string) {
 	walk = func(blocks []*block) {
 		for _, b := range blocks {
 			switch {
-			case reFormBlock.MatchString(b.name) && !keepsForm(b.inner(content)):
-				counts[b.name]++
+			case reFormBlock.MatchString(b.name):
+				// The converter saw to the form it shows.
 			case b.name == "query":
 				counts[b.name]++
 			case !b.empty:
@@ -171,10 +171,6 @@ func (p *planner) findDroppedBlocks(e *planned, content string) {
 	}
 	sort.Strings(names)
 	for _, name := range names {
-		if reFormBlock.MatchString(name) {
-			p.problem(e.site.Spec.Key, e.path, "the page had a form (block %s), which was left out; link an e-mail address there or use a form service", name)
-			continue
-		}
 		p.plan.DroppedBlocks = append(p.plan.DroppedBlocks, DroppedBlock{
 			Name: name, Site: e.site.Spec.Key, Path: e.path, Uses: counts[name],
 		})
@@ -182,7 +178,7 @@ func (p *planner) findDroppedBlocks(e *planned, content string) {
 }
 
 // keepsForm reports whether a form block saved something that stays in the
-// page: the form's HTML, or a shortcode, which is reported by itself.
+// page: the form's HTML, or a shortcode, which is converted by itself.
 func keepsForm(inner string) bool {
 	return strings.Contains(strings.ToLower(inner), "<form") || reShortcode.MatchString(inner)
 }

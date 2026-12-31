@@ -95,6 +95,9 @@ func TestLoadRejects(t *testing.T) {
 		{"bad skip", "key: s\ndomains: [s.test]\nsources: {wxr: x.xml}\nredirects: {skip: ['(']}\n", ErrInvalidSkip},
 		{"empty skip", "key: s\ndomains: [s.test]\nsources: {wxr: x.xml}\nredirects: {skip: ['']}\n", ErrInvalidSkip},
 		{"bad term_pages", "key: s\ndomains: [s.test]\nsources: {wxr: x.xml}\nredirects: {term_pages: {tags: archive}}\n", ErrInvalidTermPages},
+		{"bad form", "key: s\ndomains: [s.test]\nforms: {each: {a: {name: b}}}\n", ErrParsingSiteFile},
+		{"form as text", "key: s\ndomains: [s.test]\nforms: {each: {a: b}}\n", ErrParsingSiteFile},
+		{"bad form key", "key: s\ndomains: [s.test]\nforms: {key: me@s.test}\n", ErrInvalidFormKey},
 		{"bad target", "key: s\ndomains: [s.test]\nsources: {wxr: x.xml}\ntaxonomies: {category: {terms: {a: 'tags:'}}}\n", ErrInvalidTermTarget},
 	}
 	for _, tt := range tests {
@@ -136,6 +139,43 @@ func TestStarterParses(t *testing.T) {
 	}
 }
 
+func TestForms(t *testing.T) {
+	text := "key: s\ndomains: [s.test]\nforms:\n  key: 11111111-aaaa\n  each:\n    a: {key: 22222222-bbbb}\n    b: []\n    c: {key: \"\"}\n    d:\n"
+	spec, err := Load(writeSpec(t, "s.yaml", text))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, want := range map[string]string{"a": "22222222-bbbb", "c": "11111111-aaaa", "d": "11111111-aaaa", "e": "11111111-aaaa"} {
+		if spec.Forms.KeyFor(name) != want || spec.Forms.Each[name].Dropped() {
+			t.Errorf("form %s: key %q, dropped %t", name, spec.Forms.KeyFor(name), spec.Forms.Each[name].Dropped())
+		}
+	}
+	if !spec.Forms.Each["b"].Dropped() {
+		t.Error("[] doesn't drop a form")
+	}
+}
+
+func TestStarterForms(t *testing.T) {
+	args := StarterArgs{Key: "s", Domains: []string{"s.test"}, WXR: "x.xml", Forms: true}
+	short := Starter(args)
+	if !strings.Contains(short, "# https://web3forms.com and paste it here.\nforms:\n  key: \"\"\n\n") || strings.Contains(short, "each") {
+		t.Errorf("forms: isn't short:\n%s", short)
+	}
+	args.Full = true
+	full := Starter(args)
+	if !strings.Contains(full, "forms:\n  key: \"\"\n  # Settings for one form") {
+		t.Errorf("no each: in:\n%s", full)
+	}
+	args.Forms = false
+	if text := Starter(args); !strings.Contains(text, "# forms:\n#   key: \"\"\n#   # Settings for one form, by the name that check shows.\n#   each:\n#     # A form") {
+		t.Errorf("no commented forms: in:\n%s", text)
+	}
+	args.Full = false
+	if strings.Contains(Starter(args), "web3forms") {
+		t.Error("a site without a form is asked for a key")
+	}
+}
+
 // TestStarterFull checks that the full starter loads with every setting turned
 // on, and that no key of the site file is missing from it.
 func TestStarterFull(t *testing.T) {
@@ -153,6 +193,8 @@ func TestStarterFull(t *testing.T) {
 	indented(moreSources)
 	text += "taxonomies:\n  post_tag:\n    hugo: tags\n"
 	indented(moreTaxonomies)
+	text += "forms:\n  key: \"\"\n"
+	indented([]setting{moreForms})
 	for _, s := range append(slices.Clone(moreSettings), morePostTypes, moreMenus, moreServices) {
 		text += s.yaml + "\n"
 	}

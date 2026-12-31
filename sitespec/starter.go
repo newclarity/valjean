@@ -25,6 +25,8 @@ type StarterArgs struct {
 	PostTypes map[string]int
 	// Menus are the site's WordPress menus.
 	Menus []StarterMenu
+	// Forms is set for a site with a form that may convert.
+	Forms bool
 	// Redash suggests turning on slug redashing.
 	Redash bool
 	// UndashedCount is how many posts redashing would rename.
@@ -77,6 +79,16 @@ var morePostTypes = setting{"The post types to convert. Add your custom post typ
 var moreMenus = setting{"Names for your menus, as WordPress slug: Hugo menu. [] drops one.", `menus:
   site-menu: main
   old-menu: []`}
+
+// formsNote is above the forms: part.
+const formsNote = "Web3Forms e-mails your contact form's messages to you. Get a free key at\nhttps://web3forms.com and paste it here."
+
+// moreForms goes inside forms:.
+var moreForms = setting{"Settings for one form, by the name that check shows.", `each:
+  # A form that goes to another address needs that address's own key.
+  request-a-quote: {key: ""}
+  # [] drops a form.
+  old-survey: []`}
 
 // moreSettings are the rest of a site file's parts, in the README's order.
 var moreSettings = []setting{
@@ -169,6 +181,7 @@ func Starter(args StarterArgs) string {
 	writePostTypes(&b, args)
 	writeTaxonomies(&b, args)
 	writeMenus(&b, args)
+	writeForms(&b, args)
 	if args.UndashedCount > 0 || args.Full {
 		fmt.Fprintf(&b, "# %d post(s) have slugs that lost their dashes. true puts the dashes back and\n", args.UndashedCount)
 		b.WriteString("# redirects the old URLs.\n")
@@ -297,6 +310,24 @@ func writeMenus(b *strings.Builder, args StarterArgs) {
 			b.WriteString("; shown in: " + strings.ReplaceAll(strings.Join(m.Places, ", "), "\n", " "))
 		}
 		b.WriteString("\n")
+	}
+	b.WriteString("\n")
+}
+
+// writeForms asks for the key that a site's forms need. A site without a form
+// needs none.
+func writeForms(b *strings.Builder, args StarterArgs) {
+	switch {
+	case args.Forms:
+		b.WriteString("# " + strings.ReplaceAll(formsNote, "\n", "\n# ") + "\nforms:\n  key: \"\"\n")
+		if args.Full {
+			writeSettings(b, "  ", []setting{moreForms})
+		}
+	case args.Full:
+		writeSettings(b, "", []setting{{formsNote, "forms:\n  key: \"\"\n  # " +
+			moreForms.note + "\n  " + strings.ReplaceAll(moreForms.yaml, "\n", "\n  ")}})
+	default:
+		return
 	}
 	b.WriteString("\n")
 }

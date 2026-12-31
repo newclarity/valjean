@@ -86,15 +86,24 @@ func (c *converter) extendShortcodes(h string, depth int) string {
 		var sc shortcode
 		var out ShortcodeOutput
 		var own string
+		var keep func()
 		var ok bool
 
 		sc, ok = c.nextShortcode(h, pos, code)
 		if !ok {
 			break
 		}
-		own = c.ownShortcode(sc)
+		own, keep = c.ownShortcode(sc)
 		if c.extends(sc.name) {
 			out = c.runPipeline(sc, own)
+		}
+		if keep != nil && (out.Output == "" || !out.extended()) {
+			keep()
+			if own == "" {
+				b.WriteString(h[pos:sc.start])
+				pos = sc.end
+				continue
+			}
 		}
 		if own != "" && (out.Output == "" || !out.extended()) {
 			b.WriteString(h[pos:sc.start] + c.hold(own))

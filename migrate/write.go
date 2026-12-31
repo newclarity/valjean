@@ -33,6 +33,8 @@ type WriteResult struct {
 	PermalinksAdded bool
 	// MenusAdded is true when the Hugo config got the WordPress menus.
 	MenusAdded bool
+	// FormsAdded is true when the Hugo config got the forms' keys.
+	FormsAdded bool
 }
 
 // ExistingContent counts the Markdown pages already in the directories the
@@ -161,6 +163,10 @@ func (plan *Plan) Write(args WriteArgs) (result *WriteResult, err error) {
 		goto end
 	}
 	err = plan.writeMenus(result)
+	if err != nil {
+		goto end
+	}
+	err = plan.writeForms(result)
 	if err != nil {
 		goto end
 	}

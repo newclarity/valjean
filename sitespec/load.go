@@ -24,6 +24,10 @@ var taxonomyRE = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]*$`)
 // menuRE is a menu name that needs no quotes in TOML or YAML.
 var menuRE = regexp.MustCompile(`^[a-z][a-z0-9_-]*$`)
 
+// formKeyRE is what a Web3Forms key looks like, such as
+// 1b9d6bcd-bbfd-4b2d-9b5d-ab8dfbbd4bed.
+var formKeyRE = regexp.MustCompile(`^[A-Za-z0-9-]{8,64}$`)
+
 // fieldRE is a front matter field name a meta key may be copied to.
 var fieldRE = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_-]*$`)
 
@@ -138,6 +142,7 @@ func (s *Spec) Validate() (err error) {
 		errs = append(errs, validateTaxonomy(name, tax)...)
 	}
 	errs = append(errs, validateMenus(s.Menus)...)
+	errs = append(errs, validateForms(&s.Forms)...)
 	for name := range s.AddTerms {
 		if !taxonomyRE.MatchString(name) {
 			errs = append(errs, NewErr(ErrInvalidTaxonomy, "add_terms", name))
@@ -286,6 +291,19 @@ func validateMenus(menus map[string]Targets) (errs []error) {
 			errs = append(errs, NewErr(ErrInvalidMenu, "menu", slug, "name", to[0], "same_as", used[to[0]]))
 		}
 		used[to[0]] = slug
+	}
+	return errs
+}
+
+// validateForms checks that each key could be one: they go into the pages.
+func validateForms(f *Forms) (errs []error) {
+	if f.Key != "" && !formKeyRE.MatchString(f.Key) {
+		errs = append(errs, NewErr(ErrInvalidFormKey, "key", f.Key))
+	}
+	for name, settings := range f.Each {
+		if settings.OwnKey() != "" && !formKeyRE.MatchString(settings.OwnKey()) {
+			errs = append(errs, NewErr(ErrInvalidFormKey, "form", name, "key", settings.OwnKey()))
+		}
 	}
 	return errs
 }

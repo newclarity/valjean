@@ -45,23 +45,28 @@ var mediaSources = map[string][]string{
 }
 
 // converts reports whether the converter has its own version of a shortcode
-// that needs the site's attachments.
+// that needs the site around the post.
 func (c *converter) converts(name string) bool {
-	return c.planner != nil && mediaShortcodes[name] != nil
+	return c.planner != nil && (mediaShortcodes[name] != nil || formShortcodes[name] != "")
 }
 
-// ownShortcode is the HTML of one of mediaShortcodes, or "" when the sources
-// lack what it shows.
-func (c *converter) ownShortcode(sc shortcode) (out string) {
+// ownShortcode is what one of mediaShortcodes or formShortcodes becomes, or ""
+// when the sources lack what it shows. keep isn't nil for a form: its caller
+// calls it once out, which is "" for a form that is left out, is in the page.
+func (c *converter) ownShortcode(sc shortcode) (out string, keep func()) {
 	var a map[string]string
 
 	if !c.converts(sc.name) {
 		goto end
 	}
+	if formShortcodes[sc.name] != "" {
+		out, keep = c.placeShortcodeForm(sc)
+		goto end
+	}
 	a, _ = parseAttributes(sc.attrs)
 	out = mediaShortcodes[sc.name](c, sc, a)
 end:
-	return out
+	return out, keep
 }
 
 // mediaType is a file's type if it is of this kind of media, or "".

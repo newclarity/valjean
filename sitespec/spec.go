@@ -49,6 +49,8 @@ type Spec struct {
 	// WordPress slug. An empty list drops the menu. Valjean names an unlisted
 	// one itself.
 	Menus map[string]Targets `yaml:"menus,omitempty"`
+	// Forms holds the settings of the site's contact forms.
+	Forms Forms `yaml:"forms,omitempty"`
 	// AddTerms adds terms to every item from this site: Hugo taxonomy →
 	// term slugs. Useful when merging sites.
 	AddTerms map[string][]string `yaml:"add_terms,omitempty"`
@@ -126,6 +128,82 @@ func (t *Targets) UnmarshalYAML(node *yaml.Node) (err error) {
 		}
 		*t = list
 	}
+end:
+	return err
+}
+
+// Forms says who gets the messages of the site's contact forms.
+type Forms struct {
+	// Key is the key that Web3Forms gave you. It e-mails every form's messages
+	// to the address you got it for. Without a key, Hugo leaves the forms out.
+	Key string `yaml:"key,omitempty"`
+	// Each holds settings for single forms, by the name `valjean check` shows.
+	// An empty list drops the form.
+	Each map[string]*FormSetting `yaml:"each,omitempty"`
+}
+
+// KeyFor is a form's own key, or the one for every form.
+func (f *Forms) KeyFor(name string) (key string) {
+	key = f.Each[name].OwnKey()
+	if key == "" {
+		key = f.Key
+	}
+	return key
+}
+
+// FormSetting is what the site file says about one form. YAML accepts an empty
+// list in its place, to drop the form.
+type FormSetting struct {
+	// Key is the key for a form that goes to another address.
+	Key string `yaml:"key,omitempty"`
+
+	dropped bool
+}
+
+// OwnKey is the form's own key, or "".
+func (s *FormSetting) OwnKey() (key string) {
+	if s != nil {
+		key = s.Key
+	}
+	return key
+}
+
+// Dropped reports whether the site file leaves the form out.
+func (s *FormSetting) Dropped() bool {
+	return s != nil && s.dropped
+}
+
+// DropForm is the setting that leaves a form out.
+func DropForm() *FormSetting {
+	return &FormSetting{dropped: true}
+}
+
+// UnmarshalYAML accepts a form's settings or an empty list.
+func (s *FormSetting) UnmarshalYAML(node *yaml.Node) (err error) {
+	var set struct {
+		Key string `yaml:"key"`
+	}
+
+	if node.Kind == yaml.SequenceNode && len(node.Content) == 0 {
+		s.dropped = true
+		goto end
+	}
+	if node.Kind != yaml.MappingNode {
+		err = NewErr(ErrInvalidForm, "line", node.Line)
+		goto end
+	}
+	// Decode wouldn't tell of a misspelled setting here.
+	for i := 0; i < len(node.Content); i += 2 {
+		if node.Content[i].Value != "key" {
+			err = NewErr(ErrInvalidForm, "line", node.Content[i].Line, "setting", node.Content[i].Value)
+			goto end
+		}
+	}
+	err = node.Decode(&set)
+	if err != nil {
+		goto end
+	}
+	s.Key = set.Key
 end:
 	return err
 }

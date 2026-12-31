@@ -204,6 +204,7 @@ func (sf *StarterFile) draft(args StarterArgs) (err error) {
 	for _, post := range result.Site.Posts {
 		sf.count(result.Site, post, &sa)
 	}
+	sa.Forms = hasForm(result.Site)
 	if args.DNS != nil {
 		sa.DNS, err = args.DNS(sf, sa.Domains)
 		if err != nil {
@@ -243,6 +244,27 @@ func (sf *StarterFile) count(site *wpsrc.Site, post *wpsrc.Post, sa *sitespec.St
 		}
 		sa.Terms[t.Taxonomy][t.Slug]++
 	}
+}
+
+// hasForm reports whether a page, post or widget shows a form that may convert.
+func hasForm(site *wpsrc.Site) (has bool) {
+	for _, post := range site.SortedPosts() {
+		if has {
+			break
+		}
+		if post.Status == wpsrc.PublishStatus && (post.Type == wpsrc.PostType || post.Type == wpsrc.PageType || post.Type == patternType) {
+			has = siteHasForm(site, post.Content)
+		}
+	}
+	for _, kind := range []string{"text", "block", "custom_html"} {
+		v, _ := wpsrc.ParsePHP(site.Options[wpsrc.WidgetOptionPrefix+kind])
+		all, _ := v.(wpsrc.PHPArray)
+		for _, item := range all {
+			set, _ := item.Value.(wpsrc.PHPArray)
+			has = has || siteHasForm(site, set.Text("text")+set.Text("content"))
+		}
+	}
+	return has
 }
 
 // slugPath is enough of a path for redash to test the slug.

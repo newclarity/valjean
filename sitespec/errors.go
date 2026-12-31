@@ -17,6 +17,8 @@ var (
 	ErrInvalidMetaField    = errors.New("invalid front matter field for meta key")
 	ErrInvalidTermTarget   = errors.New("invalid term target; use slug or taxonomy:slug")
 	ErrInvalidMenu         = errors.New("invalid menu name; use one that no other menu has, of lowercase letters, digits, dashes and underscores, or [] to drop the menu")
+	ErrInvalidForm         = errors.New("invalid form setting; use {key: \"\"} with a key, or [] to drop the form")
+	ErrInvalidFormKey      = errors.New("invalid Web3Forms key; copy it as it is in the e-mail from web3forms.com")
 	ErrInvalidAction       = errors.New("invalid item action; use skip, draft or redirect")
 	ErrRedirectNeedsTo     = errors.New("redirect action needs to")
 	ErrItemNeedsPath       = errors.New("item needs a path or an id")

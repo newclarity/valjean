@@ -132,6 +132,7 @@ func ReportPlan(w cliutil.Writer, plan *migrate.Plan) (err error) {
 	reportMedia(w, plan)
 	reportPermalinks(w, plan.Permalinks)
 	reportMenus(w, plan.Menus)
+	reportForms(w, plan)
 	reportSidebars(w, plan)
 	reportCoverage(w, plan)
 	reportExtensions(w, plan)
@@ -273,6 +274,9 @@ func Convert(args ConvertArgs) (err error) {
 	}
 	if result.MenusAdded {
 		args.Writer.Printf("added %d menus to %s\n", len(plan.Menus.Menus), plan.Menus.ConfigFile)
+	}
+	if result.FormsAdded {
+		args.Writer.Printf("added the Web3Forms key to %s\n", plan.HugoForms.ConfigFile)
 	}
 end:
 	err = EndWithConflicts(args.Writer, plan, err)
@@ -416,6 +420,53 @@ func reportMenus(w cliutil.Writer, h *migrate.HugoMenus) {
 	default:
 		w.Printf("menus: %s, not added because %s; -v 2 shows them\n", menuCounts(h), h.Reason)
 		w.V2().Printf("%s\n", strings.TrimSuffix(indent(h.Block()), "\n"))
+	}
+}
+
+// reportForms lists the forms with their pages and the address WordPress sent
+// their messages to, and says what they still need. The ones that are left out
+// are among the warnings.
+func reportForms(w cliutil.Writer, plan *migrate.Plan) {
+	var n, keyless int
+	var to string
+
+	for _, f := range plan.Forms {
+		if f.LeftOut == "" && !f.Dropped {
+			n++
+		}
+	}
+	if n == 0 {
+		return
+	}
+	w.Printf("forms: %d\n", n)
+	for _, f := range plan.Forms {
+		if f.LeftOut != "" || f.Dropped {
+			continue
+		}
+		to = "WordPress didn't say where its messages went"
+		if len(f.To) > 0 {
+			to = "WordPress sent its messages to " + strings.Join(f.To, ", ")
+		}
+		w.Printf("  %s (%s) on %s; %s\n", f.Name, f.Plugin, strings.Join(f.Pages, ", "), to)
+		for _, note := range f.Notes {
+			w.Printf("    %s\n", note)
+		}
+		if !f.HasKey {
+			keyless++
+		}
+	}
+	if keyless > 0 {
+		w.Printf("  %d of them need a key, or Hugo leaves them out. Get a free one at %s with the address\n"+
+			"  that should get the messages, and put it under forms: in the site file.\n", keyless, migrate.FormService)
+	}
+	switch plan.HugoForms.Action {
+	case migrate.PermalinksAppend:
+		w.Printf("  convert adds the key to %s\n", plan.HugoForms.ConfigFile)
+	case migrate.PermalinksPresent:
+		w.Printf("  the key is already in %s\n", plan.HugoForms.ConfigFile)
+	case migrate.PermalinksManual:
+		w.Printf("  convert can't add the key, because %s. Add these lines to your Hugo config:\n%s",
+			plan.HugoForms.Reason, indent(indent(plan.HugoForms.Block())))
 	}
 }
 

@@ -16,7 +16,8 @@ import (
 const patternType = "wp_block"
 
 // listShortcodes are the Hugo shortcodes that stand in for blocks WordPress
-// filled in as it showed a page, so those lists stay up to date in Hugo.
+// filled in as it showed a page, so those lists stay up to date in Hugo, and
+// the one around a form's fields.
 //
 //go:embed hugo/shortcodes/*.html
 var listShortcodes embed.FS
@@ -56,6 +57,13 @@ func (c *converter) convertBlocks(src string) string {
 		return src
 	}
 	return replaceBlocks(src, func(b *block) (text string, ok bool) {
+		if reFormBlock.MatchString(b.name) && (b.name == jetpackFormBlock || !keepsForm(b.inner(src))) {
+			text, ok = c.convertForm(src, b), true
+			if text != "" {
+				text = c.hold(text)
+			}
+			goto end
+		}
 		switch b.name {
 		case "social-link":
 			text, ok = socialLink(b), true

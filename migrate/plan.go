@@ -26,6 +26,9 @@ type PlanArgs struct {
 	Shortcodes ShortcodePipeline
 	// Context is passed to extensions; nil means context.Background().
 	Context context.Context
+
+	// httpClient, when set, reads the old site's pages (for tests).
+	httpClient *http.Client
 }
 
 // Plan is everything a conversion would write.
@@ -60,6 +63,10 @@ type Plan struct {
 	// ListShortcodes names the Hugo shortcodes the pages use in place of
 	// WordPress's lists.
 	ListShortcodes map[string]bool
+	// Forms are the WordPress forms the pages show, in the order found, and
+	// HugoForms is the plan for the Hugo config's part about them.
+	Forms     []*Form
+	HugoForms *HugoForms
 	// Sidebars are the classic theme's sidebars and footers with widgets.
 	Sidebars []*Sidebar
 	// UnknownExtensions are the ones the config names that aren't installed.
@@ -207,6 +214,17 @@ type planner struct {
 	// sections are the custom post types with a page that isn't a draft.
 	// Hugo makes a list page at /<type>/ for each.
 	sections map[string]bool
+
+	// forms are the forms read so far, by site and ID, and formNames the names
+	// they have.
+	forms     map[string]*Form
+	formNames map[string]bool
+	// oldPages are the old site's pages read for their forms, by URL, and gone
+	// says why a domain can't be reached.
+	oldPages   map[string]oldPage
+	gone       map[string]string
+	pagesRead  int
+	httpClient *http.Client
 }
 
 // linkRule is a redirect rule compiled the way the 404 script applies it:
@@ -245,6 +263,11 @@ func BuildPlan(args PlanArgs) (plan *Plan, err error) {
 		used:       map[*wpsrc.Post]bool{},
 		emptyTerms: map[string]bool{},
 		sections:   map[string]bool{},
+		forms:      map[string]*Form{},
+		formNames:  map[string]bool{},
+		oldPages:   map[string]oldPage{},
+		gone:       map[string]string{},
+		httpClient: args.httpClient,
 	}
 	if p.ctx == nil {
 		p.ctx = context.Background()
@@ -299,6 +322,10 @@ func BuildPlan(args PlanArgs) (plan *Plan, err error) {
 	for _, sp := range plan.Sites {
 		p.redirectTerms(sp)
 		p.planSidebars(sp)
+	}
+	err = p.planForms()
+	if err != nil {
+		goto end
 	}
 	p.redirectFeeds()
 	p.finish()

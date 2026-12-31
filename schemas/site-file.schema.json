@@ -50,6 +50,10 @@
         ]
       }
     },
+    "forms": {
+      "description": "Forms holds the settings of the site's contact forms.",
+      "$ref": "#/$defs/Forms"
+    },
     "add_terms": {
       "description": "AddTerms adds terms to every item from this site: Hugo taxonomy → term slugs. Useful when merging sites.",
       "type": "object",
@@ -191,6 +195,33 @@
       "required": [
         "provider"
       ]
+    },
+    "FormSetting": {
+      "description": "FormSetting is what the site file says about one form. YAML accepts an empty list in its place, to drop the form.",
+      "type": "object",
+      "properties": {
+        "key": {
+          "description": "Key is the key for a form that goes to another address.",
+          "type": "string"
+        }
+      }
+    },
+    "Forms": {
+      "description": "Forms says who gets the messages of the site's contact forms.",
+      "type": "object",
+      "properties": {
+        "key": {
+          "description": "Key is the key that Web3Forms gave you. It e-mails every form's messages to the address you got it for. Without a key, Hugo leaves the forms out.",
+          "type": "string"
+        },
+        "each": {
+          "description": "Each holds settings for single forms, by the name `valjean check` shows. An empty list drops the form.",
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/FormSetting"
+          }
+        }
+      }
     },
     "Item": {
       "description": "Item is an exception for one post or page, found by its WordPress path.",

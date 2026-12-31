@@ -40,6 +40,7 @@ const (
 	PageOnFrontOption   = "page_on_front"
 	PageForPostsOption  = "page_for_posts"
 	StylesheetOption    = "stylesheet"
+	AdminEmailOption    = "admin_email"
 	// SidebarsOption lists each sidebar's widgets, and WidgetOptionPrefix and
 	// a kind of widget make the option that holds their settings.
 	SidebarsOption     = "sidebars_widgets"

@@ -86,7 +86,8 @@ func buildCorePlan(t *testing.T, options string, posts []corePost, extra ...stri
 	if err != nil {
 		t.Fatal(err)
 	}
-	plan, err := BuildPlan(PlanArgs{SiteDir: dt.DirPath(dir), Specs: []*sitespec.Spec{spec}, Settings: DefaultSettings()})
+	spec.Forms = formsOfTestSite
+	plan, err := BuildPlan(PlanArgs{SiteDir: dt.DirPath(dir), Specs: []*sitespec.Spec{spec}, Settings: testSettings(), httpClient: oldSite})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -1,0 +1,45 @@
+{{- /* Added by valjean: sends a form's messages through Web3Forms, which
+e-mails them to you. valjean never overwrites this file, so edit it freely.
+  first    the form's name, which its key in the Hugo config may go by
+  second   what a visitor sees after sending, or the page to go to, such as "/thanks/"
+The form's fields are between the shortcode's two tags, in the page. */ -}}
+{{- $name := .Get 0 -}}
+{{- $sent := "Thank you. We received your message." -}}
+{{- with .Get 1 }}{{ $sent = . }}{{ end -}}
+{{- $page := .Page -}}
+{{- $where := $page.RelPermalink -}}
+{{- if and $page.IsHome (ne page $page) -}}
+  {{- /* A sidebar's form belongs to whichever page shows it. */ -}}
+  {{- $page = page -}}
+  {{- $where = "every page with its sidebar" -}}
+{{- end -}}
+{{- $id := printf "valjean-%s" $name -}}
+{{- $next := printf "%s#%s-sent" $page.Permalink $id -}}
+{{- if hasPrefix $sent "/" }}{{ $next = absURL $sent }}{{ $sent = "" }}{{ end -}}
+{{- $key := "" -}}
+{{- with site.Params.valjean }}{{ with .forms -}}
+  {{- $key = .key -}}
+  {{- with .keys }}{{ if isset . $name }}{{ $key = index . $name }}{{ end }}{{ end -}}
+{{- end }}{{ end -}}
+{{- if $key }}
+{{- with $sent }}
+<p class="valjean-form-sent" id="{{ $id }}-sent" role="status">{{ . }}</p>
+{{- end }}
+<form class="valjean-form" id="{{ $id }}" action="https://api.web3forms.com/submit" method="POST">
+<input type="hidden" name="access_key" value="{{ $key }}">
+<input type="hidden" name="redirect" value="{{ $next }}">
+{{- /* Only a robot ticks this box, and then Web3Forms drops the message. */}}
+<input type="checkbox" name="botcheck" class="hidden" style="display: none;" tabindex="-1" autocomplete="off">
+{{ trim .Inner "\n" | safeHTML }}
+</form>
+<style>
+.valjean-form-sent { display: none }
+.valjean-form-sent:target { display: block }
+.valjean-form label, .valjean-form fieldset { display: block; margin: 0 0 1em }
+.valjean-form fieldset label { margin: 0 }
+.valjean-form input:not([type=checkbox], [type=radio]), .valjean-form select, .valjean-form textarea { box-sizing: border-box; display: block; width: 100% }
+.valjean-form textarea { min-height: 8em }
+</style>
+{{- else }}
+{{- warnf "The form %q on %s is left out, since it has no key. Get a free one at https://web3forms.com, put it under forms: in your site file and run valjean convert again, or set params.valjean.forms.key in your Hugo config." $name $where }}
+{{- end -}}

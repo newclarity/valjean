@@ -92,7 +92,7 @@ INSERT INTO wp_term_relationships VALUES (10,1,0),(11,1,0),(12,1,0),(13,1,0),(14
 		t.Fatal(err)
 	}
 	spec.Menus = menusOfTestSite
-	plan, err := BuildPlan(PlanArgs{SiteDir: dt.DirPath(dir), Specs: []*sitespec.Spec{spec}, Settings: DefaultSettings()})
+	plan, err := BuildPlan(PlanArgs{SiteDir: dt.DirPath(dir), Specs: []*sitespec.Spec{spec}, Settings: testSettings(), httpClient: oldSite})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -172,10 +172,10 @@ func TestEmptyFrontPageWarns(t *testing.T) {
 	}
 }
 
-func TestFormAndDroppedBlocksAreReported(t *testing.T) {
+func TestFormAndDroppedBlocks(t *testing.T) {
 	plan, _ := buildBizPlan(t, "", ","+bizOptions, bizPosts())
-	if n := strings.Count(problems(plan), "/contact/: the page had a form (block jetpack/contact-form)"); n != 1 {
-		t.Errorf("%d form warnings, want 1:\n%s", n, problems(plan))
+	if len(plan.Forms) != 1 || plan.Forms[0].LeftOut != "" || plan.Forms[0].To[0] != "x@b.test" {
+		t.Errorf("forms = %+v, want one that converts", plan.Forms)
 	}
 	names, pages := plan.DroppedBlockSummary()
 	if len(names) != 1 || pages["search"] != 1 {
@@ -183,14 +183,13 @@ func TestFormAndDroppedBlocksAreReported(t *testing.T) {
 	}
 	for _, kept := range []string{
 		`<!-- wp:kadence/form --><form action="/x">f</form><!-- /wp:kadence/form -->`,
-		`<!-- wp:contact-form-7/contact-form-selector {"id":1} --><div>[contact-form-7 id="1"]</div><!-- /wp:contact-form-7/contact-form-selector -->`,
 		`<!-- wp:acme/performance --><p>x</p><!-- /wp:acme/performance -->`,
 	} {
 		posts := bizPosts()
 		posts[3] = bizRow("4", "page", "contact", "Contact", kept)
 		plan, _ = buildBizPlan(t, "", ","+bizOptions, posts)
-		if strings.Contains(problems(plan), "had a form") {
-			t.Errorf("warned of a form that stays in the page: %s", kept)
+		if len(plan.Forms) > 0 {
+			t.Errorf("took out of a form that stays in the page: %s", kept)
 		}
 	}
 }
