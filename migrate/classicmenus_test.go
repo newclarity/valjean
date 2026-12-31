@@ -80,6 +80,9 @@ func TestClassicMenus(t *testing.T) {
 	if !strings.Contains(problems(plan), "term they list: Empty") {
 		t.Errorf("no warning of the entry left out:\n%s", problems(plan))
 	}
+	if !strings.Contains(problems(plan), "deleted or skipped, by menu: site-menu: Gone") {
+		t.Errorf("no warning of the entry whose page is gone:\n%s", problems(plan))
+	}
 	if n := plan.Sites[0].IgnoredTypes[menuItemType]; n != 0 {
 		t.Errorf("%d converted menu entries are reported as ignored", n)
 	}

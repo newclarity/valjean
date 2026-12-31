@@ -202,6 +202,7 @@ func (b *menuBuilder) classicItem(post *wpsrc.Post) (it *menuItem) {
 		linked = b.site.Posts[metaID(post, menuItemObjectID)]
 		target = b.postTarget(linked)
 		if target == "" {
+			b.leaveOut(name, linked, metaID(post, menuItemObjectID))
 			goto end
 		}
 		if menuText(name) == "" {
@@ -210,6 +211,7 @@ func (b *menuBuilder) classicItem(post *wpsrc.Post) (it *menuItem) {
 	case termMenuItem:
 		slug = b.site.TermSlugs[object][metaID(post, menuItemObjectID)]
 		if slug == "" {
+			b.leaveOut(name, nil, metaID(post, menuItemObjectID))
 			goto end
 		}
 		target = "/" + termBase(b.site, object) + "/" + slug + "/"

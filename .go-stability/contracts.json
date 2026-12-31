@@ -437,6 +437,7 @@
         "map \"$uri:$arg_%s\" $valjean_%s {\n  default \"\";\n": "inherit",
         "markdown conversion failed, kept HTML: %v": "inherit",
         "menu entries left out, since no converted page is in the category, tag or other term they list: %s": "inherit",
+        "menu entries left out, since what they link to is private, a draft, deleted or skipped, by menu: %s": "inherit",
         "menus: in the site file lists menus this site doesn't have: %s; it has: %s": "inherit",
         "meta %s holds a serialized PHP value; left out of front matter": "inherit",
         "missing required sentinel error": "inherit",

@@ -281,6 +281,7 @@ func (p *planner) planMenus() (err error) {
 	var chosen map[string]string
 	var dropped map[string]bool
 	var built []menuSource
+	var gone []string
 
 	h = &HugoMenus{Action: PermalinksOff}
 	p.plan.Menus = h
@@ -295,6 +296,10 @@ func (p *planner) planMenus() (err error) {
 		if src.items != nil {
 			items = b.classicItems(src.items)
 		}
+		if len(b.gone) > 0 {
+			gone = append(gone, src.key+": "+strings.Join(b.gone, ", "))
+			b.gone = nil
+		}
 		links := b.build(items)
 		if len(links) == 0 {
 			continue
@@ -304,6 +309,9 @@ func (p *planner) planMenus() (err error) {
 	}
 	if len(b.dropped) > 0 {
 		p.problem(b.key, "", "menu entries left out, since no converted page is in the category, tag or other term they list: %s", strings.Join(b.dropped, ", "))
+	}
+	if len(gone) > 0 {
+		p.problem(b.key, "", "menu entries left out, since what they link to is private, a draft, deleted or skipped, by menu: %s", strings.Join(gone, "; "))
 	}
 	if len(h.Menus) == 0 {
 		goto end
@@ -471,6 +479,8 @@ type menuBuilder struct {
 	pages map[int][]*wpsrc.Post
 	// dropped are the labels of entries for categories no page uses.
 	dropped []string
+	// gone are the labels of entries for what visitors can't see.
+	gone []string
 }
 
 func newMenuBuilder(p *planner) (b *menuBuilder) {
@@ -589,6 +599,7 @@ func (b *menuBuilder) linkItem(bl *block) (it *menuItem) {
 		post = b.site.Posts[bl.number("id")]
 		target = b.postTarget(post)
 		if target == "" {
+			b.leaveOut(name, post, bl.number("id"))
 			goto end
 		}
 	}
@@ -598,6 +609,15 @@ func (b *menuBuilder) linkItem(bl *block) (it *menuItem) {
 	it = b.item(name, target)
 end:
 	return it
+}
+
+// leaveOut notes an entry whose post or term is private, a draft or missing.
+func (b *menuBuilder) leaveOut(name string, post *wpsrc.Post, id int) {
+	name = menuText(name)
+	if name == "" && post != nil {
+		name = menuText(post.Title)
+	}
+	b.gone = append(b.gone, firstText(name, "ID "+strconv.Itoa(id)))
 }
 
 // postTarget is where a post a menu links to is now, its old URL when the
