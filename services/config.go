@@ -5,13 +5,18 @@
 package services
 
 import (
-	"bytes"
+	"crypto/sha256"
 	"encoding/json"
+	"fmt"
+	"maps"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 
 	"github.com/mikeschinkel/go-dt"
+	"github.com/newclarity/valjean/services/dns"
+	"gopkg.in/yaml.v3"
 )
 
 const (
@@ -21,81 +26,88 @@ const (
 	DefaultDNS = "cloudflare"
 	// DefaultAnalytics counts visits.
 	DefaultAnalytics = "cloudflare"
+	// DefaultConfigDir is the folder in ~/.config that holds secrets.
+	DefaultConfigDir = "valjean"
 )
 
-// Config is how a site's services should be set up.
+// Config is how a site's services should be set up: the services: part of a
+// site file, with what the rest of the file adds to it.
 type Config struct {
-	// Domain is the site's main domain, without www.
-	Domain string `json:"domain"`
-	// SettingsDir is a folder in ~/.config for secrets, which never go in
-	// this file.
-	SettingsDir string `json:"settings_dir"`
+	// Domain is the site's main domain, without www. The default is the first
+	// of the site file's domains.
+	Domain string `yaml:"domain,omitempty"`
+	// ConfigDir is a folder in ~/.config for secrets, which never go in the
+	// site file. The default is valjean.
+	ConfigDir string `yaml:"config_dir,omitempty"`
 	// Host and Analytics have one provider each so far, and nothing is set up
 	// there yet.
-	Host      Role `json:"host"`
-	DNS       Role `json:"dns"`
-	Analytics Role `json:"analytics"`
+	Host      Role `yaml:"host,omitempty"`
+	DNS       Role `yaml:"dns,omitempty"`
+	Analytics Role `yaml:"analytics,omitempty"`
+	// Cloudflare holds that provider's own settings, such as plan: pro.
+	Cloudflare map[string]any `yaml:"cloudflare,omitempty"`
 
-	BulkRedirects     *BulkRedirects     `json:"bulk_redirects"`
-	WildcardRedirects []WildcardRedirect `json:"wildcard_redirects"`
+	BulkRedirects     *BulkRedirects     `yaml:"bulk_redirects,omitempty"`
+	WildcardRedirects []WildcardRedirect `yaml:"wildcard_redirects,omitempty"`
 	// RemoveRedirects holds the refs of wildcard redirects to take down.
 	// Dropping one from WildcardRedirects only stops managing it.
-	RemoveRedirects []string `json:"remove_redirects"`
+	RemoveRedirects []string `yaml:"remove_redirects,omitempty"`
 
-	// Settings holds each provider's own section, by provider name.
-	Settings map[string]json.RawMessage `json:"-"`
-	Filepath dt.Filepath                `json:"-"`
+	// Zones holds the records of each domain in the site file's dns: part.
+	Zones    []*dns.Setup `yaml:"-"`
+	Filepath dt.Filepath  `yaml:"-"`
 }
 
 // Role is one of the jobs a provider does for the site.
 type Role struct {
-	Provider string `json:"provider"`
+	Provider string `yaml:"provider"`
 }
 
 // BulkRedirects sends exact old paths to their new pages.
 type BulkRedirects struct {
-	// List names the list at the provider.
-	List string `json:"list"`
+	// List names the list at the provider. The default is made from the domain.
+	// After a change of name the old list stays there.
+	List string `yaml:"list,omitempty"`
 	// Ref identifies the rule that turns the list on; default the list's name.
-	Ref string `json:"ref"`
-	// File is a TSV file of old paths and targets, relative to the config.
-	File string `json:"file"`
+	Ref string `yaml:"ref,omitempty"`
+	// File is a TSV file of old paths and targets, relative to the site file.
+	File string `yaml:"file"`
 	// LiveChecks are regular expressions. After an apply, the first old path
 	// that matches each is requested from the live site.
-	LiveChecks []string `json:"live_checks"`
+	LiveChecks []string `yaml:"live_checks,omitempty"`
 
-	Redirects []Redirect `json:"-"`
+	Redirects []Redirect `yaml:"-"`
 }
 
 // WildcardRedirect sends every path that matches a pattern to one page.
 type WildcardRedirect struct {
 	// Ref identifies the rule at the provider.
-	Ref         string `json:"ref"`
-	Description string `json:"description"`
+	Ref         string `yaml:"ref,omitempty"`
+	Description string `yaml:"description"`
 	// Path is one pattern or several, where * is any characters.
-	Path Patterns `json:"path"`
+	Path Patterns `yaml:"path"`
 	// Except holds exact paths to leave alone.
-	Except []string `json:"except"`
-	Target string   `json:"target"`
+	Except []string `yaml:"except,omitempty"`
+	Target string   `yaml:"target"`
 	// SameHost keeps the host name the visitor used, such as www or another
 	// subdomain, instead of going to Domain.
-	SameHost bool `json:"same_host"`
+	SameHost bool `yaml:"same_host,omitempty"`
 	// LiveCheck is a path to request from the live site after an apply.
-	LiveCheck string `json:"live_check"`
+	LiveCheck string `yaml:"live_check,omitempty"`
 }
 
-// Patterns is a JSON string or a list of them.
+// Patterns is one string or a list of them.
 type Patterns []string
 
-// UnmarshalJSON reads one pattern or a list.
-func (p *Patterns) UnmarshalJSON(data []byte) (err error) {
+// UnmarshalYAML reads one pattern or a list.
+func (p *Patterns) UnmarshalYAML(node *yaml.Node) (err error) {
 	var one string
 
-	if len(data) > 0 && data[0] == '[' {
-		err = json.Unmarshal(data, (*[]string)(p))
+	if node.Kind == yaml.SequenceNode {
+		err = node.Decode((*[]string)(p))
 		goto end
 	}
-	err = json.Unmarshal(data, &one)
+	err = node.Decode(&one)
 	if err != nil {
 		goto end
 	}
@@ -104,79 +116,64 @@ end:
 	return err
 }
 
-// Load reads a config, and the redirect list it names, and checks both.
-func Load(fp dt.Filepath) (cfg *Config, err error) {
-	var data []byte
+// SetupArgs is what a site file says about its services.
+type SetupArgs struct {
+	// Filepath is the site file.
+	Filepath dt.Filepath
+	// Config is its services: part, or nil.
+	Config *Config
+	// Sections is its dns: part, by domain.
+	Sections map[string]*dns.Section
+	// Hosts are the host names in its domains: list.
+	Hosts []string
+	// Catalog holds the hosts and email providers that dns: can name.
+	Catalog *dns.Catalog
+}
 
-	data, err = fp.ReadFile()
-	if err != nil {
-		err = NewErr(ErrReadingConfig, fp.ErrKV(), err)
-		goto end
+// Setup fills in the defaults, reads the redirect list and checks everything.
+func Setup(args SetupArgs) (cfg *Config, err error) {
+	var setup *dns.Setup
+	var section *dns.Section
+	var report *dns.Report
+	var errs []error
+
+	cfg = &Config{}
+	if args.Config != nil {
+		*cfg = *args.Config
 	}
-	cfg, err = parse(data)
-	if err != nil {
-		err = WithErr(err, fp.ErrKV())
-		goto end
+	cfg.Filepath = args.Filepath
+	cfg.applyDefaults(args.Hosts)
+	for _, domain := range slices.Sorted(maps.Keys(args.Sections)) {
+		section = args.Sections[domain]
+		if section == nil {
+			section = &dns.Section{}
+		}
+		setup, report = section.Setup(strings.ToLower(domain), args.Catalog)
+		errs = append(errs, report.Err(domain))
+		cfg.Zones = append(cfg.Zones, setup)
 	}
-	cfg.Filepath = fp
-	err = cfg.validate()
+	errs = append(errs, cfg.validate())
+	err = CombineErrs(errs)
 	if err != nil {
-		err = WithErr(err, fp.ErrKV())
+		err = WithErr(err, args.Filepath.ErrKV())
 		goto end
 	}
 	if cfg.BulkRedirects != nil {
-		err = cfg.BulkRedirects.load(fp.Dir())
+		err = cfg.BulkRedirects.load(args.Filepath.Dir())
 	}
 end:
 	return cfg, err
 }
 
-// parse decodes a config, setting aside the sections named after its
-// providers. It fails on any key it doesn't know.
-func parse(data []byte) (cfg *Config, err error) {
-	var keys map[string]json.RawMessage
-	var roles Config
-	var section json.RawMessage
-	var found bool
-	var dec *json.Decoder
+func (c *Config) applyDefaults(hosts []string) {
+	var bulk BulkRedirects
 
-	err = json.Unmarshal(data, &keys)
-	if err != nil {
-		err = NewErr(ErrInvalidConfig, err)
-		goto end
+	if c.Domain == "" && len(hosts) > 0 {
+		c.Domain = strings.TrimPrefix(hosts[0], "www.")
 	}
-	err = json.Unmarshal(data, &roles)
-	if err != nil {
-		err = NewErr(ErrInvalidConfig, err)
-		goto end
+	if c.ConfigDir == "" {
+		c.ConfigDir = DefaultConfigDir
 	}
-	roles.applyDefaults()
-	cfg = &Config{Settings: map[string]json.RawMessage{}}
-	for _, name := range []string{roles.Host.Provider, roles.DNS.Provider, roles.Analytics.Provider} {
-		section, found = keys[name]
-		if found {
-			cfg.Settings[name] = section
-			delete(keys, name)
-		}
-	}
-	data, err = json.Marshal(keys)
-	if err != nil {
-		err = NewErr(ErrInvalidConfig, err)
-		goto end
-	}
-	dec = json.NewDecoder(bytes.NewReader(data))
-	dec.DisallowUnknownFields()
-	err = dec.Decode(cfg)
-	if err != nil {
-		err = NewErr(ErrInvalidConfig, err)
-		goto end
-	}
-	cfg.applyDefaults()
-end:
-	return cfg, err
-}
-
-func (c *Config) applyDefaults() {
 	if c.Host.Provider == "" {
 		c.Host.Provider = DefaultHost
 	}
@@ -186,9 +183,47 @@ func (c *Config) applyDefaults() {
 	if c.Analytics.Provider == "" {
 		c.Analytics.Provider = DefaultAnalytics
 	}
-	if c.BulkRedirects != nil && c.BulkRedirects.Ref == "" {
-		c.BulkRedirects.Ref = c.BulkRedirects.List
+	if c.BulkRedirects == nil {
+		return
 	}
+	bulk = *c.BulkRedirects
+	if bulk.List == "" {
+		bulk.List = listName(c.Domain)
+	}
+	if bulk.Ref == "" {
+		bulk.Ref = bulk.List
+	}
+	c.BulkRedirects = &bulk
+}
+
+// maxListName is the longest name Cloudflare allows a list.
+const maxListName = 50
+
+// listName makes a redirect list's name from a domain: example_com_old_urls.
+// No two domains get the same one, since they would replace each other's
+// redirects. That is why a dash becomes two underscores.
+func listName(domain string) (name string) {
+	var sum string
+
+	name = strings.NewReplacer("-", "__", ".", "_").Replace(domain) + "_old_urls"
+	if len(name) > maxListName {
+		sum = fmt.Sprintf("_%x", sha256.Sum256([]byte(domain)))[:9]
+		name = name[:maxListName-len(sum)] + sum
+	}
+	return name
+}
+
+// settings are the DNS provider's own, as JSON.
+func (c *Config) settings() (data json.RawMessage, err error) {
+	if c.Cloudflare != nil && c.DNS.Provider == DefaultDNS {
+		data, err = json.Marshal(c.Cloudflare)
+	}
+	return data, err
+}
+
+// HasRedirects reports whether the config sets up any redirects.
+func (c *Config) HasRedirects() bool {
+	return c.BulkRedirects != nil || len(c.WildcardRedirects)+len(c.RemoveRedirects) > 0
 }
 
 var (
@@ -209,23 +244,18 @@ func (c *Config) validate() error {
 	var seen map[string]bool
 
 	errs = append(errs, checkValue("domain", c.Domain, reDomain, "want a lowercase domain such as example.com"))
-	if c.SettingsDir != "" {
-		errs = append(errs, checkValue("settings_dir", c.SettingsDir, reFolder, "want the name of a folder in ~/.config"))
-	}
+	errs = append(errs, checkValue("config_dir", c.ConfigDir, reFolder, "want the name of a folder in ~/.config"))
 	if c.Host.Provider != DefaultHost {
 		errs = append(errs, unknownProvider("host", c.Host.Provider, []string{DefaultHost}))
 	}
 	if c.Analytics.Provider != DefaultAnalytics {
 		errs = append(errs, unknownProvider("analytics", c.Analytics.Provider, []string{DefaultAnalytics}))
 	}
-	if c.BulkRedirects == nil && len(c.WildcardRedirects) == 0 && len(c.RemoveRedirects) == 0 {
-		errs = append(errs, NewErr(ErrMissingKey, "key", "bulk_redirects or wildcard_redirects"))
+	if !c.HasRedirects() && len(c.Zones) == 0 {
+		errs = append(errs, NewErr(ErrMissingKey, "key", "dns, services.bulk_redirects or services.wildcard_redirects"))
 	}
 	if c.BulkRedirects != nil {
-		errs = append(errs,
-			checkValue("bulk_redirects.list", c.BulkRedirects.List, nil, ""),
-			checkValue("bulk_redirects.file", c.BulkRedirects.File, nil, ""),
-		)
+		errs = append(errs, checkValue("bulk_redirects.file", c.BulkRedirects.File, nil, ""))
 	}
 	seen = map[string]bool{}
 	for i, w := range c.WildcardRedirects {

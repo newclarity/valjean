@@ -24,6 +24,8 @@ type StarterArgs struct {
 	Redash bool
 	// UndashedCount is how many posts redashing would rename.
 	UndashedCount int
+	// DNS is the text of the dns: part, from dns.Draft, or a comment.
+	DNS string
 }
 
 // Starter returns the text of a commented starter site file.
@@ -69,7 +71,10 @@ func Starter(args StarterArgs) string {
 	b.WriteString("#   rules: [{from: '^/blog/(.*)$', to: '/$1'}]\n")
 	b.WriteString("#   files: [{path: old-urls.tsv, old: old, new: new}]\n")
 	b.WriteString("#   # For `valjean redirects build`; see the README.\n")
-	b.WriteString("#   old_urls: [{path: logged-paths.txt}]\n")
+	b.WriteString("#   old_urls: [{path: logged-paths.txt}]\n\n")
+	b.WriteString(args.DNS)
+	b.WriteString("# Real 301 redirects at Cloudflare for the old URLs; see the README.\n")
+	b.WriteString("# services:\n#   bulk_redirects:\n#     file: .valjean/redirect-list.tsv\n")
 	return b.String()
 }
 

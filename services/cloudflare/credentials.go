@@ -22,19 +22,15 @@ type credentials struct {
 }
 
 // loadCredentials takes each value from the environment, or else from
-// cloudflare.env in the settings folder.
-func loadCredentials(settingsDir string) (c credentials, err error) {
+// cloudflare.env in the config folder.
+func loadCredentials(configDir string) (c credentials, err error) {
 	var values map[string]string
 
 	c = credentials{token: os.Getenv(tokenVar), account: os.Getenv(accountVar)}
 	if c.token != "" {
 		goto end
 	}
-	if settingsDir == "" {
-		err = NewErr(ErrNoToken)
-		goto end
-	}
-	values, err = readTokenFile(settingsDir)
+	values, err = readTokenFile(configDir)
 	if err != nil {
 		goto end
 	}
@@ -48,14 +44,14 @@ end:
 
 // readTokenFile reads the KEY=value lines of cloudflare.env, which only its
 // owner may be able to read.
-func readTokenFile(settingsDir string) (values map[string]string, err error) {
+func readTokenFile(configDir string) (values map[string]string, err error) {
 	var fp dt.Filepath
 	var info os.FileInfo
 	var data []byte
 	var exists, ok bool
 	var key, value string
 
-	fp, err = tokenFilepath(settingsDir)
+	fp, err = tokenFilepath(configDir)
 	if err != nil {
 		goto end
 	}
@@ -98,7 +94,7 @@ end:
 }
 
 // tokenFilepath is cloudflare.env in $XDG_CONFIG_HOME or ~/.config.
-func tokenFilepath(settingsDir string) (fp dt.Filepath, err error) {
+func tokenFilepath(configDir string) (fp dt.Filepath, err error) {
 	var dir dt.DirPath
 
 	dir = dt.DirPath(os.Getenv("XDG_CONFIG_HOME"))
@@ -110,7 +106,7 @@ func tokenFilepath(settingsDir string) (fp dt.Filepath, err error) {
 		}
 		dir = dt.DirPathJoin(dir, ".config")
 	}
-	fp = dt.FilepathJoin3(dir, settingsDir, tokenFile)
+	fp = dt.FilepathJoin3(dir, configDir, tokenFile)
 end:
 	return fp, err
 }

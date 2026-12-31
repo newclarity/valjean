@@ -22,7 +22,7 @@ func NewServicesPlanCmd() cliutil.Command {
 	c := &ServicesPlanCmd{}
 	c.CmdBase = cliutil.NewCmdBase(cliutil.CmdArgs{
 		Name:        "plan",
-		Usage:       "services plan <services.json>",
+		Usage:       "services plan <site.yaml>",
 		Description: "Show what apply would change; change nothing",
 		Order:       1,
 		ArgDefs:     c.argDefs(),

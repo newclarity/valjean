@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+
+	"github.com/newclarity/valjean/services/dns"
 )
 
 // Kind is a kind of resource a provider manages.
@@ -17,6 +19,10 @@ const (
 	RedirectListRule Kind = "redirect list rule"
 	// WildcardRule is one wildcard redirect.
 	WildcardRule Kind = "wildcard redirect"
+	// Domain is a domain at the provider.
+	Domain Kind = "domain"
+	// DNSRecord is one record of a domain.
+	DNSRecord Kind = "DNS record"
 )
 
 // Resource is one thing at a provider, wanted or live, as plain data.
@@ -38,6 +44,8 @@ type Resource struct {
 	Count int
 	// ID is the provider's own ID for a live resource.
 	ID string
+	// Record is the record of a DNSRecord, whose domain is Host.
+	Record dns.Record
 }
 
 // count is how many items the resource holds.
@@ -101,6 +109,12 @@ func (c Change) String() (s string) {
 		r = c.Live
 	}
 	s = string(c.Action) + " " + string(r.Kind) + " " + r.Key
+	if r.Kind == DNSRecord {
+		s += " " + r.Fields[fieldValue]
+	}
+	if r.Kind == DNSRecord && r.Record.Proxied {
+		s += ", proxied"
+	}
 	if r.Description != "" {
 		s += " (" + r.Description + ")"
 	}
@@ -126,6 +140,9 @@ end:
 type Plan struct {
 	// Changes are in the order to make them.
 	Changes []Change
+	// Alone are the live DNS records that the site file doesn't have and that
+	// stay as they are.
+	Alone []Resource
 }
 
 // MakePlan compares the config with what is live. It changes nothing.
@@ -147,6 +164,9 @@ func MakePlan(ctx context.Context, cfg *Config, p Provider) (plan *Plan, err err
 		goto end
 	}
 	plan = &Plan{}
+	for _, setup := range cfg.Zones {
+		plan.compareDNS(setup, live)
+	}
 	plan.remove(cfg.RemoveRedirects, live)
 	err = plan.compare(want, live, cfg.RemoveRedirects)
 	if err != nil {
@@ -166,6 +186,9 @@ func supports(caps Capabilities, cfg *Config) error {
 	}
 	if len(cfg.WildcardRedirects)+len(cfg.RemoveRedirects) > 0 && !slices.Contains(caps.Kinds, WildcardRule) {
 		errs = append(errs, NewErr(ErrUnsupported, "provider", cfg.DNS.Provider, "key", "wildcard_redirects"))
+	}
+	if len(cfg.Zones) > 0 && !slices.Contains(caps.Kinds, DNSRecord) {
+		errs = append(errs, NewErr(ErrUnsupported, "provider", cfg.DNS.Provider, "key", "dns"))
 	}
 	return CombineErrs(errs)
 }

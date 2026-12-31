@@ -9,6 +9,7 @@ Valjean reads a WordPress **WXR export** (Tools → Export), a **mysqldump** of 
 - **Links between your posts are rewritten.** A link to any of your domains becomes site-relative. A link to a post that moved points at its new URL.
 - **Media is copied.** Files come from a copy of the old web root if you have one. Otherwise Valjean downloads them from the live site, one at a time with a pause between requests, and reports anything it could not find. A missing resized copy such as `photo-300x200.jpg` is replaced by its original (`photo.jpg`, then `photo-scaled.jpg`), and the links follow. Jetpack Photon URLs (`i0.wp.com/yoursite/...`) and resizing queries such as `?resize=` on media links are turned back into plain links to the file.
 - **Extensions add what Valjean lacks.** An extension converts a WordPress plugin's shortcodes, or adds commands. See [Extensions](#extensions).
+- **DNS and redirects at Cloudflare.** Valjean can move your domain's DNS to Cloudflare without losing a record, and set up real 301 redirects there. See [Cloudflare](#cloudflare).
 - **Several sites can merge into one.** Give `convert` several site files. Path collisions between sites are reported before anything is written.
 
 ## Install
@@ -94,16 +95,19 @@ WXR exports are often incomplete. On real sites they can miss posts, attachments
 
 | Command | What it does |
 |---|---|
-| `valjean init <export.xml\|dump.sql>...` | Writes a site file for each WordPress site in the sources. Files for the same site are grouped by their home URL, and a dump holding several sites gets a file for each. `--dir` picks where the files go, and `--table-prefix` picks one site of such a dump. |
+| `valjean init <export.xml\|dump.sql>...` | Writes a site file for each WordPress site in the sources. Files for the same site are grouped by their home URL, and a dump holding several sites gets a file for each. It looks up each domain's DNS to draft the `dns:` part. `--dir` picks where the files go, and `--table-prefix` picks one site of such a dump. |
 | `valjean check <site.yaml>...` | Plans and reports, writing nothing, including the [URL coverage](#url-coverage) summary and every old URL nothing answers. `-v 2` also lists each renamed slug, missing media file and covered URL. |
 | `valjean convert <site.yaml>...` | Writes the Hugo site. `--throttle 2s` sets the pause between media downloads. `--dry-run` behaves like `check`. |
 | `valjean conflicts apply <site.yaml>...` | Copies your choices from the site's `.url-conflicts.json` into the site file, then removes it. See [Posts with the same URL](#posts-with-the-same-url). |
 | `valjean redirects build [<site.yaml>...]` | Writes a list of exact redirects for every old URL, resolved against the site Hugo built. See [Redirect list](#redirect-list). |
 | `valjean redirects check [<site.yaml>...]` | Fails when that list is out of date, and prints nothing when it isn't. |
 | `valjean redirects replay --urls <file.tsv> [<site.yaml>...]` | Fails when any old URL in a file doesn't land where the file says. |
-| `valjean services plan <services.json>` | Shows what would change at Cloudflare for the site's redirects. Changes nothing. See [Cloudflare redirects](#cloudflare-redirects). |
-| `valjean services apply <services.json>` | Makes those changes, then tries the config's live checks. |
-| `valjean services check <services.json>` | Fails when what is live differs from the config, and prints nothing when it doesn't. |
+| `valjean dns check <site.yaml>` | Lists the DNS records that the site file stands for, and reports mistakes and what's missing. Changes nothing. See [Cloudflare](#cloudflare). |
+| `valjean dns import <zone-file> <site.yaml>` | Adds the records of a zone file, exported from your DNS provider, to the site file. `--domain` picks the domain when the site file has several. |
+| `valjean dns update` | Downloads the newest pages about hosts and email providers, and shows what changed. |
+| `valjean services plan <site.yaml>` | Shows what would change at Cloudflare for the site's DNS and redirects. Changes nothing. |
+| `valjean services apply <site.yaml>` | Makes those changes, confirms them, and tries the live checks or says how to switch nameservers. |
+| `valjean services check <site.yaml>` | Fails when what is live differs from the site file, and prints nothing when it doesn't. |
 | `valjean plugin add <program>` | Checks a signed extension, shows what it does and installs it. See [Extensions](#extensions). |
 | `valjean plugin list` | Lists the extensions, and the authors you trust. |
 | `valjean plugin remove <name>` | Uninstalls an extension. |
@@ -194,6 +198,20 @@ redirects:                   # redirects from outside WordPress
     - '^/wp-'                # a firewall rule; regular expressions, ignoring case
   term_pages:                # a Hugo taxonomy whose terms have a second,
     tags: /archive/tags/     # permanent page, for old URLs to go to
+
+# These two are only for the dns and services commands; see Cloudflare below.
+dns:                         # each domain's DNS, by purpose
+  example.com:
+    website: {host: github-pages, account: example}
+    email: {provider: google-workspace}
+    records:                 # everything else
+      - {name: shop, type: CNAME, value: shops.example.net}
+    dropped:                 # live today, and not wanted
+      - {name: ftp}
+services:                    # redirects at Cloudflare
+  config_dir: valjean        # folder in ~/.config with the API token
+  bulk_redirects:
+    file: .valjean/redirect-list.tsv
 ```
 
 `meta:` copies plain postmeta values into front matter; a whole number stays a number and a key with several values becomes a list. Values a plugin stored as serialized PHP (`a:2:{...}`) are left out and reported, since there's no safe way to guess what they mean. `convert` lists every meta key your converted posts have, with a count and an example, in `.valjean/meta-keys.tsv`.
@@ -391,79 +409,6 @@ valjean redirects replay --urls logged-urls.tsv example.com.yaml
 
 An old URL may be a path or a full URL. For shortlinks, `replay` looks up the ID in `redirects.json`; with several sites, use full URLs so it can tell whose ID it is.
 
-### Cloudflare redirects
-
-`valjean services` sends the redirect list to Cloudflare, so that a site on GitHub Pages can answer its old URLs with real 301s. It compares a config file with what is live and changes only what differs. It works for any static site, whether or not it came from WordPress. The domain has to be in a Cloudflare account already, with its web records proxied (the orange cloud), or no redirect fires.
-
-Describe the site in a JSON file, here `services.json`:
-
-```json
-{
-  "domain": "example.com",
-  "settings_dir": "example-website",
-  "bulk_redirects": {
-    "list": "example_com_old_urls",
-    "file": ".valjean/redirect-list.tsv",
-    "live_checks": ["^/[0-9]{4}/"]
-  },
-  "wildcard_redirects": [
-    {
-      "ref": "old-feeds",
-      "description": "Old WordPress feeds",
-      "path": ["*/feed", "*/feed/*"],
-      "except": ["/feed", "/feed/", "/feed/index.html"],
-      "target": "/feed/",
-      "same_host": true,
-      "live_check": "/comments/feed/"
-    }
-  ]
-}
-```
-
-| Key | What it does |
-|---|---|
-| `domain` | The site's main domain, without `www`. It can be a subdomain, such as `blog.example.com`; see [below](#several-sites-on-one-domain). |
-| `settings_dir` | A folder in `~/.config` that holds your API token. Not needed when the token is in the environment. |
-| `bulk_redirects` | Exact redirects: a Bulk Redirect list and the rule that turns it on. `file` is what `redirects build` wrote, relative to the config. `list` names the list at Cloudflare. `ref` identifies the rule (default: the list's name). |
-| `wildcard_redirects` | Single Redirects. `ref` identifies each one. `path` is one pattern or several, where `*` is any characters. `except` holds exact paths to leave alone. `same_host` keeps the host name the visitor used, instead of `domain`. |
-| `live_checks`, `live_check` | What `apply` requests from the live site at the end: the first old path in the list that matches each regular expression, and one path for each wildcard redirect. It keeps trying for a minute, since changes take a while to spread. |
-| `remove_redirects` | Refs of wildcard redirects to take down. |
-| `cloudflare` | `{"plan": "pro"}` when you aren't on the free plan, which has [lower limits](https://developers.cloudflare.com/rules/url-forwarding/#availability). `plan` fails when a change would pass one. |
-
-`host`, `dns` and `analytics` each take a `provider`. The only ones so far are `github-pages`, `cloudflare` and `cloudflare`, which are also the defaults. Redirects belong to the `dns` provider, and nothing is set up for the other two yet.
-
-Create an API token in the Cloudflare dashboard with these permissions:
-
-- Account > Account Filter Lists > Edit
-- Account > Bulk URL Redirects > Edit
-- Zone > Single Redirect > Edit
-- Zone > Zone > Read
-
-Give it to Valjean as `CLOUDFLARE_API_TOKEN`, or save it as `CLOUDFLARE_API_TOKEN=...` in `~/.config/<settings_dir>/cloudflare.env` with mode 600. The token never goes in the config file.
-
-Then look at the plan, and apply it:
-
-```bash
-valjean services plan services.json
-```
-
-```bash
-valjean services apply services.json
-```
-
-- **Only what the config names is touched.** Other lists and rules in the account and zone stay as they are. The named list is replaced whole, so an entry added to it by hand goes away.
-- **Dropping a wildcard redirect from the config leaves it live.** Put its ref in `remove_redirects` to take it down.
-- **A rule you made by hand has a ref Cloudflare chose.** If the config describes the same rule under another ref, `plan` fails and gives the live ref to use, instead of adding a duplicate.
-- **Order isn't compared.** Cloudflare runs Single Redirects before Bulk Redirects, and the first match wins. New rules go after the ones already there.
-
-#### Several sites on one domain
-
-For a site at `blog.example.com`, Valjean uses the `example.com` domain in your Cloudflare account, unless the subdomain was added on its own. Its wildcard redirects apply to `blog.example.com` only.
-
-Give each site its own `list` name, and its own `ref` for each wildcard redirect. `plan` fails when a wildcard redirect's `ref` belongs to another site. It can't tell whose a list is, so two sites that name the same list replace each other's redirects.
-
-A site at `example.com` itself is different: its wildcard redirects apply to every subdomain with an orange cloud, too.
-
 ### Hugo settings the output needs
 
 Converted pages keep some HTML: captions, aligned images, tables, embeds, in-page anchors. Hugo drops raw HTML from Markdown unless you allow it, so add this to your Hugo config:
@@ -484,6 +429,209 @@ Converted pages keep some HTML: captions, aligned images, tables, embeds, in-pag
   ```
 
 - **Date archives** use `layout: year` and `layout: month`, with `year` and `month` in their front matter, so your theme needs `year.html` and `month.html` layouts that list the posts of that period.
+
+## Cloudflare
+
+Valjean can set up your domain's DNS at [Cloudflare](https://www.cloudflare.com/), and have Cloudflare answer your old URLs with real 301 redirects, which GitHub Pages can't do. Both are described in the site file, under `dns:` and `services:`. You can use either without the other, and Cloudflare's free plan is enough. It works for any static site: for these commands the site file needs only `key`, `domains` and those two parts, and no WordPress export.
+
+### From site file to live domain
+
+Nothing your visitors see changes until step 6.
+
+1. **Draft.** `valjean init` looks up common names in your domain's DNS and writes the `dns:` part, with other common records commented out. A commented line creates nothing. For a site file you have already, write the part by hand or start at step 2.
+2. **Fill in.** A lookup can only ask about names it knows or guesses. If your DNS provider can export a zone file (the standard BIND format), add what's in it. For Route 53, see [below](#records-from-route-53).
+
+   ```bash
+   valjean dns import example.com.zone example.com.yaml
+   ```
+
+3. **Check.** This lists every record Valjean would create, reports mistakes, and compares the file with the DNS you have today. It changes nothing. Compare its list with the one at your current DNS provider.
+
+   ```bash
+   valjean dns check example.com.yaml
+   ```
+
+4. **Preview.** Make [an API token](#the-cloudflare-api-token) first. This shows what would change at Cloudflare, and changes nothing.
+
+   ```bash
+   valjean services plan example.com.yaml
+   ```
+
+5. **Apply.** This adds the domain to Cloudflare if it isn't there, creates the records and redirects, and asks Cloudflare's nameservers for each record to confirm it.
+
+   ```bash
+   valjean services apply example.com.yaml
+   ```
+
+6. **Switch.** Valjean prints Cloudflare's two nameservers. Enter them at your registrar, the company you renew the domain with. If DNSSEC is on, turn it off there first, or [the domain can become unreachable](https://developers.cloudflare.com/dns/zone-setups/full-setup/setup/).
+7. **Confirm.** When Cloudflare has noticed the switch, which can take a day, this compares what is live with the file and tries the redirects. It prints nothing when all is well.
+
+   ```bash
+   valjean services check example.com.yaml
+   ```
+
+### The dns part
+
+Say where the site is hosted and who runs the domain's email, and list everything else:
+
+```yaml
+dns:
+  example.com:
+    website: {host: github-pages, account: example}
+    email: {provider: google-workspace}
+    records:
+      - {name: shop, type: CNAME, value: shops.example.net}   # online store
+      - {name: "@", type: TXT, value: google-site-verification=abc123}
+    dropped:
+      - {name: ftp}
+```
+
+| Key | What it does |
+|---|---|
+| `website` | Becomes the records for the bare domain and `www`. `account` is your name at the host. They are proxied (the orange cloud), because redirects need that; `proxied: false` turns it off. |
+| `email` | Becomes the mail records. `none` is for a domain that gets no email, and stops others from sending in its name. |
+| `records` | Any other record: `name` (`@` is the bare domain), `type` (A, AAAA, CNAME, MX, TXT, SRV, CAA or NS), `value`, `priority` for an MX, and `proxied: true` to send visitors through Cloudflare. An SRV's value is its priority, weight, port and host. |
+| `dropped` | Records that are live today and should go away, by `name` and, to be more exact, `type` and `value`. Without this, `dns check` fails on a live record that the file lacks. |
+
+The supported names, each with a page of instructions:
+
+| Key | Names |
+|---|---|
+| `host` | [`github-pages`](providers/host/github-pages.md) |
+| `provider` | [`google-workspace`](providers/email/google-workspace.md), [`microsoft-365`](providers/email/microsoft-365.md), [`cloudflare-email-routing`](providers/email/cloudflare-email-routing.md), `none` |
+
+With another host or email provider, leave the key out and put its records under `records:`. You can also [add a page for it](#adding-a-host-or-email-provider).
+
+- **Your own SPF record wins.** A domain can have only one. If a second service sends email for you, write one SPF record under `records:` that names them all; it replaces the provider's.
+- **DKIM keys differ for each account.** `dns check` tells you when yours is missing and where to find it.
+- **Email at your old web host** ends when you close that account. `dns check` fails if the email would go to the new web host by mistake. Cloudflare Email Routing is a free replacement that forwards to an inbox you have. Save your old email first.
+- **One site file per domain.** When several site files are for the same domain, only one may have its `dns:` part.
+- **Records the file doesn't name are left alone** at Cloudflare and listed in the plan. The exceptions do the same job as one the file has, such as an old address for the website: the plan shows those as updated or removed.
+
+**GitHub Pages' HTTPS certificate.** GitHub issues it after it sees its own addresses in your DNS, and the orange cloud hides them. If GitHub reports that the certificate isn't there an hour or so after the switch, set `proxied: false` under `website:` and run `services apply`. Once GitHub's Pages settings let you select Enforce HTTPS, take `proxied: false` out and apply again. Redirects don't work in between, so the live checks fail.
+
+**Newer pages.** Each release of Valjean contains the pages above. `dns check` says when there are newer ones, and this downloads them and shows which records changed:
+
+```bash
+valjean dns update
+```
+
+### Records from Route 53
+
+These steps are for you or for an AI agent working with you. They need the [AWS command-line tool](https://aws.amazon.com/cli/), signed in with permission to list zones and records (`route53:ListHostedZones` and `route53:ListResourceRecordSets`). They only read from AWS.
+
+1. List the zone's records, with your domain in place of `example.com`. Keep the dot after it.
+
+   ```bash
+   aws route53 list-resource-record-sets --output json --hosted-zone-id "$(aws route53 list-hosted-zones --output text --query 'HostedZones[?Name==`example.com.` && Config.PrivateZone==`false`].Id')" > route53.json
+   ```
+
+2. Skip the `NS` and `SOA` records of the domain itself. Cloudflare has its own.
+3. Leave the website's records, for the bare domain and `www`, to `website:`. Leave the records of a supported email provider to `email:`. Add its DKIM records to `records:`.
+4. Turn each of the others into a line under `records:`:
+
+| In Route 53 | In the site file |
+|---|---|
+| `Name` | Without the domain and the last dot; `@` for the bare domain. `\052` is `*`. |
+| Several `ResourceRecords` | One line for each. |
+| `MX`, such as `10 mail.example.net` | `value: mail.example.net` and `priority: 10`. |
+| `TXT` | The text without its outer quotes. When it is in several quoted parts, join them with nothing in between. |
+| `AliasTarget` that is another name in the zone | Copy that name's record. |
+| `AliasTarget` elsewhere, such as CloudFront or a load balancer | A `CNAME` to its `DNSName`, without the last dot. An A and an AAAA alias become one `CNAME`. |
+| The same, at a name that has other records too | A `CNAME` can't share its name, except at the bare domain. Look up the addresses it leads to and use A and AAAA records. They can change, so tell the domain's owner. |
+| `SetIdentifier`, with `Weight`, `Region`, `Failover`, `GeoLocation`, `GeoProximityLocation`, `CidrRoutingConfig`, `MultiValueAnswer` or a `HealthCheckId` | Nothing matches these exactly. **Never pick one.** Show the domain's owner every variant and let them choose. |
+| A type that the site file doesn't take | Tell the domain's owner. They can add it in Cloudflare's dashboard. |
+
+5. Count: every record in `route53.json` is now in the file, covered by `website:` or `email:`, listed under `dropped:`, or settled with the owner.
+6. Run `valjean dns check example.com.yaml` and settle what it reports.
+
+### The Cloudflare API token
+
+Valjean needs one token, with only the permissions that your site file calls for. When it is missing or lacks a permission, Valjean prints the exact list.
+
+| Permission | Access | Needed for |
+|---|---|---|
+| Zone > Zone | Read | Finding the domain |
+| Zone > Zone | Edit, instead of Read | Adding the domain to Cloudflare |
+| Zone > DNS | Edit | Creating the records, if the file has a `dns:` part |
+| Zone > Single Redirect | Edit | Wildcard redirects, if the file has any |
+| Account > Account Filter Lists | Edit | Bulk redirects, if the file has any |
+| Account > Bulk URL Redirects | Edit | Bulk redirects, if the file has any |
+
+A token can't be limited to a domain that Cloudflare doesn't have yet, so there are two ways:
+
+- **Simplest:** let Valjean add the domain, with a token for all the domains in your account. Set it to expire in 7 days.
+- **Narrowest:** add the domain in Cloudflare's dashboard yourself, then make a token for that domain alone, with Read instead of Edit for Zone.
+
+**Steps for a person**, from [Cloudflare's guide](https://developers.cloudflare.com/fundamentals/api/get-started/create-token/):
+
+1. Sign in at Cloudflare, then open User settings > API credentials > API tokens.
+2. Select Create token, name it, and choose Start from scratch.
+3. Add the permissions from the table, choose the domains it covers, and set an expiration.
+4. Continue to the summary, check it, and select Create token.
+5. Cloudflare shows the token only once. Make a file for it that only you can read:
+
+   ```bash
+   mkdir -p ~/.config/valjean && touch ~/.config/valjean/cloudflare.env && chmod 600 ~/.config/valjean/cloudflare.env
+   ```
+
+   Open that file in a text editor and add one line: `CLOUDFLARE_API_TOKEN=`, with the token right after it.
+6. Run `valjean services plan example.com.yaml` to test it.
+
+**Steps for an AI agent** that uses a browser or the computer are the same, with these limits:
+
+- The user signs in. Never handle a password or a sign-in code.
+- Fill in the form by its visible labels, not by screen positions, and stop at the summary for the user to review.
+- The user selects Create token and saves the token. Take no screenshots while it shows, and never ask for it in the chat.
+- If the page doesn't match these steps, stop and say so.
+- Show the user what `services plan` prints, and wait for their yes before you run `services apply`.
+- The user changes the nameservers.
+
+The token never goes in the site file. Instead of the file, you can set `CLOUDFLARE_API_TOKEN` in the environment. If you have several tokens, name another folder in `~/.config` with `config_dir` under `services:`. If the token can use several Cloudflare accounts, set `CLOUDFLARE_ACCOUNT_ID` as well, in either place.
+
+### Cloudflare redirects
+
+`valjean services` compares the site file's `services:` part with what is live at Cloudflare and changes only what differs. The site's records have to be proxied (the orange cloud), or no redirect fires.
+
+```yaml
+services:
+  bulk_redirects:
+    file: .valjean/redirect-list.tsv
+    live_checks: ['^/[0-9]{4}/']
+  wildcard_redirects:
+    - ref: old-feeds
+      description: Old WordPress feeds
+      path: ['*/feed', '*/feed/*']
+      except: [/feed, /feed/, /feed/index.html]
+      target: /feed/
+      same_host: true
+      live_check: /comments/feed/
+```
+
+| Key | What it does |
+|---|---|
+| `domain` | The site's main domain, without `www`. The default is the first of the site file's `domains`. It can be a subdomain, such as `blog.example.com`; see [below](#several-sites-on-one-domain). |
+| `config_dir` | The folder in `~/.config` that holds your API token (default: `valjean`). |
+| `bulk_redirects` | Exact redirects: a Bulk Redirect list and the rule that turns it on. `file` is what `redirects build` wrote, relative to the site file. `list` names the list at Cloudflare; Valjean makes the name from the domain, such as `example_com_old_urls`, and after a change of name the old list stays there. `ref` identifies the rule (default: the list's name). |
+| `wildcard_redirects` | Single Redirects. `ref` identifies each one. `path` is one pattern or several, where `*` is any characters. `except` holds exact paths to leave alone. `same_host` keeps the host name the visitor used, instead of `domain`. |
+| `live_checks`, `live_check` | What `apply` and `check` request from the live site at the end: the first old path in the list that matches each regular expression, and one path for each wildcard redirect. They keep trying for a minute, since changes take a while to spread. They wait until the domain uses Cloudflare's nameservers. |
+| `remove_redirects` | Refs of wildcard redirects to take down. |
+| `cloudflare` | `{plan: pro}` when you aren't on the free plan, which has [lower limits](https://developers.cloudflare.com/rules/url-forwarding/#availability). `services plan` fails when a change would pass one. |
+
+`host`, `dns` and `analytics` each take a `provider`. The only ones so far are `github-pages`, `cloudflare` and `cloudflare`, which are also the defaults. Records and redirects belong to the `dns` provider, and nothing is set up for the other two yet.
+
+- **Only what the site file names is touched.** Other lists and rules in the account and zone stay as they are. The named list is replaced whole, so an entry added to it by hand goes away.
+- **Dropping a wildcard redirect from the site file leaves it live.** Put its ref in `remove_redirects` to take it down.
+- **A rule you made by hand has a ref Cloudflare chose.** If the site file describes the same rule under another ref, `plan` fails and gives the live ref to use, instead of adding a duplicate.
+- **Order isn't compared.** Cloudflare runs Single Redirects before Bulk Redirects, and the first match wins. New rules go after the ones already there.
+
+#### Several sites on one domain
+
+For a site at `blog.example.com`, Valjean uses the `example.com` domain in your Cloudflare account, unless the subdomain was added on its own. Its wildcard redirects apply to `blog.example.com` only.
+
+Give each site its own `list` name, and its own `ref` for each wildcard redirect. `plan` fails when a wildcard redirect's `ref` belongs to another site. It can't tell whose a list is, so two sites that name the same list replace each other's redirects.
+
+A site at `example.com` itself is different: its wildcard redirects apply to every subdomain with an orange cloud, too.
 
 ## Extensions
 
@@ -578,6 +726,27 @@ The commands, the wording of errors and reports, the file formats and the enviro
 
 ```bash
 just contracts
+```
+
+### Adding a host or email provider
+
+Each name that `website:` and `email:` take has one Markdown page, in `providers/host/` or `providers/email/`. The YAML at its top tells Valjean which records to create, and its text guides the people and agents who use it. To add yours, copy the page nearest to it and send a pull request.
+
+A wrong mail server would send people's email to someone else, so a pull request has to pass these checks, whoever reviews it:
+
+1. **The provider's own documentation confirms it.** Every record's value has to be on one of the pages under `sources`, which must be on the provider's `domain`.
+2. **Records stay on the provider's domain.** When one points elsewhere, as GitHub's do to github.io, a maintainer has to add that domain to Valjean first.
+3. **An existing provider's `domain` can't change.**
+4. **Names can't imitate.** A new name or domain too close to an existing one fails.
+5. **One page per pull request, and nothing else.** The checks run from the main branch, treat the page as data, and never run anything in it.
+6. **Instructions stay plain.** Hidden text, HTML, code, commands, pictures and links off the provider's domain fail.
+
+What differs for each account goes under `ask_user`, with a note on where to find it. Records that the provider adds itself go under `provider_adds`. `before_switching` is a sentence that Valjean prints before the user switches nameservers.
+
+The same checks run on every page each week, to catch a provider that changes its records. This runs them on your computer:
+
+```bash
+go run ./cmd/check-providers
 ```
 
 ## License

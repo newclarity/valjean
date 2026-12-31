@@ -12,11 +12,14 @@ import (
 	"testing"
 
 	"github.com/mikeschinkel/go-dt"
+	"github.com/newclarity/valjean/services/dns"
+	"gopkg.in/yaml.v3"
 )
 
+// goodConfig is JSON, which is also YAML.
 const goodConfig = `{
   "domain": "example.com",
-  "settings_dir": "example-site",
+  "config_dir": "example-site",
   "cloudflare": {"plan": "pro"},
   "bulk_redirects": {"list": "old_urls", "file": "list.tsv", "live_checks": ["^/20"]},
   "wildcard_redirects": [
@@ -31,13 +34,20 @@ const goodList = "source\ttarget\n/2020/a/\t/a/\n/b\thttps://other.example/b\n"
 func loadConfig(t *testing.T, config, list string) (*Config, error) {
 	t.Helper()
 	dir := t.TempDir()
-	for name, text := range map[string]string{"services.json": config, "list.tsv": list} {
+	for name, text := range map[string]string{"list.tsv": list} {
 		err := os.WriteFile(filepath.Join(dir, name), []byte(text), 0o644)
 		if err != nil {
 			t.Fatal(err)
 		}
 	}
-	return Load(dt.Filepath(filepath.Join(dir, "services.json")))
+	cfg := &Config{}
+	dec := yaml.NewDecoder(strings.NewReader(config))
+	dec.KnownFields(true)
+	err := dec.Decode(cfg)
+	if err != nil {
+		return nil, err
+	}
+	return Setup(SetupArgs{Filepath: dt.Filepath(filepath.Join(dir, "site.yaml")), Config: cfg, Catalog: &dns.Catalog{}})
 }
 
 func TestLoad(t *testing.T) {
@@ -48,8 +58,9 @@ func TestLoad(t *testing.T) {
 	if cfg.Host.Provider != "github-pages" || cfg.DNS.Provider != "cloudflare" || cfg.Analytics.Provider != "cloudflare" {
 		t.Errorf("default providers = %v, %v, %v", cfg.Host, cfg.DNS, cfg.Analytics)
 	}
-	if string(cfg.Settings["cloudflare"]) != `{"plan": "pro"}` {
-		t.Errorf("cloudflare section = %s", cfg.Settings["cloudflare"])
+	settings, err := cfg.settings()
+	if err != nil || string(settings) != `{"plan":"pro"}` {
+		t.Errorf("cloudflare settings = %s, %v", settings, err)
 	}
 	if cfg.BulkRedirects.Ref != "old_urls" {
 		t.Errorf("ref = %q, want the list's name", cfg.BulkRedirects.Ref)
@@ -70,17 +81,13 @@ func TestLoadProblems(t *testing.T) {
 		want           error
 		names          string
 	}{
-		{"unknown key", `"domain"`, `"domian": "x", "domain"`, ErrInvalidConfig, "domian"},
-		{"unknown nested key", `"list":`, `"lists": "x", "list":`, ErrInvalidConfig, "lists"},
-		{"section of a provider not in use", `"cloudflare"`, `"vercel"`, ErrInvalidConfig, "vercel"},
 		{"missing domain", `"domain": "example.com",`, ``, ErrMissingKey, "domain"},
-		{"missing list", `"list": "old_urls",`, ``, ErrMissingKey, "bulk_redirects.list"},
 		{"missing file", `"file": "list.tsv",`, ``, ErrMissingKey, "bulk_redirects.file"},
 		{"missing ref", `"ref": "cars",`, ``, ErrMissingKey, "wildcard_redirects[1].ref"},
 		{"missing path", `"path": "/cars/*",`, ``, ErrMissingKey, "wildcard_redirects[1].path"},
 		{"missing target", `"target": "/tags/cars/",`, ``, ErrMissingKey, "wildcard_redirects[1].target"},
 		{"URL for a domain", `"example.com"`, `"https://example.com"`, ErrInvalidValue, "domain"},
-		{"settings outside ~/.config", `"example-site"`, `"../x"`, ErrInvalidValue, "settings_dir"},
+		{"secrets outside ~/.config", `"example-site"`, `"../x"`, ErrInvalidValue, "config_dir"},
 		{"quote in a path", `"/cars/*"`, `"/cars\"/*"`, ErrInvalidValue, "wildcard_redirects[1].path"},
 		{"part of the old path in a target", `"/tags/cars/"`, `"/tags/${1}/"`, ErrInvalidValue, "wildcard_redirects[1].target"},
 		{"same_host with a full URL", `"target": "/feed/"`, `"target": "https://example.com/feed/"`, ErrInvalidValue, "same_host"},
@@ -90,7 +97,6 @@ func TestLoadProblems(t *testing.T) {
 		{"bad live check", `^/20`, `(`, ErrInvalidValue, "live_checks"},
 		{"unknown host", `"domain"`, `"host": {"provider": "vercel"}, "domain"`, ErrUnknownProvider, "github-pages"},
 		{"unknown analytics", `"domain"`, `"analytics": {"provider": "plausible"}, "domain"`, ErrUnknownProvider, "plausible"},
-		{"not JSON", `{`, ``, ErrInvalidConfig, "services.json"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			if !strings.Contains(goodConfig, tt.old) {
@@ -103,10 +109,10 @@ func TestLoadProblems(t *testing.T) {
 		})
 	}
 	_, err := loadConfig(t, `{"domain": "example.com"}`, goodList)
-	if !errors.Is(err, ErrMissingKey) {
+	if !errors.Is(err, ErrMissingKey) || !strings.Contains(err.Error(), "dns") {
 		t.Errorf("a config with nothing to set up: err = %v", err)
 	}
-	cfg, err := loadConfig(t, strings.NewReplacer(`"domain"`, `"dns": {"provider": "vercel"}, "domain"`, `"cloudflare"`, `"vercel"`).Replace(goodConfig), goodList)
+	cfg, err := loadConfig(t, strings.Replace(goodConfig, `"domain"`, `"dns": {"provider": "vercel"}, "domain"`, 1), goodList)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -135,7 +141,7 @@ func TestBadLists(t *testing.T) {
 }
 
 // The package may become a tool of its own, so nothing in it may import the
-// rest of Valjean.
+// rest of Valjean. The provider pages would go with it, and tests use them.
 func TestImports(t *testing.T) {
 	const module = "github.com/newclarity/valjean/"
 	files := 0
@@ -150,6 +156,9 @@ func TestImports(t *testing.T) {
 		}
 		for _, imp := range f.Imports {
 			name := strings.Trim(imp.Path.Value, `"`)
+			if strings.HasSuffix(path, "_test.go") && name == module+"providers" {
+				continue
+			}
 			if strings.HasPrefix(name, module) && !strings.HasPrefix(name+"/", module+"services/") {
 				t.Errorf("%s imports %s", path, name)
 			}
@@ -158,5 +167,41 @@ func TestImports(t *testing.T) {
 	})
 	if err != nil || files < 10 {
 		t.Errorf("read %d files, err = %v", files, err)
+	}
+}
+
+func TestDefaults(t *testing.T) {
+	dir := t.TempDir()
+	err := os.WriteFile(filepath.Join(dir, "list.tsv"), []byte(goodList), 0o644)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := Setup(SetupArgs{
+		Filepath: dt.Filepath(filepath.Join(dir, "site.yaml")),
+		Config:   &Config{BulkRedirects: &BulkRedirects{File: "list.tsv"}},
+		Hosts:    []string{"www.example.com", "example.com"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Domain != "example.com" || cfg.ConfigDir != "valjean" || cfg.BulkRedirects.List != "example_com_old_urls" {
+		t.Errorf("domain %q, config_dir %q, list %q", cfg.Domain, cfg.ConfigDir, cfg.BulkRedirects.List)
+	}
+}
+
+// Two domains with one list name would replace each other's redirects.
+func TestListName(t *testing.T) {
+	long := strings.Repeat("long-name-", 6)
+	domains := []string{"a.b.com", "a-b.com", "a--b.com", long + "a.example", long + "b.example"}
+	seen := map[string]string{}
+	for _, d := range domains {
+		name := listName(d)
+		if len(name) > maxListName || strings.Trim(name, "abcdefghijklmnopqrstuvwxyz0123456789_") != "" {
+			t.Errorf("listName(%s) = %q, which Cloudflare refuses", d, name)
+		}
+		if seen[name] != "" {
+			t.Errorf("%s and %s share the list name %s", d, seen[name], name)
+		}
+		seen[name] = d
 	}
 }

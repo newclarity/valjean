@@ -332,11 +332,7 @@ func TestTokenFile(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", dir)
 	t.Setenv(tokenVar, "")
 	t.Setenv(accountVar, "")
-	_, err := loadCredentials("")
-	if !errors.Is(err, ErrNoToken) {
-		t.Errorf("no token anywhere: err = %v", err)
-	}
-	_, err = loadCredentials("example-site")
+	_, err := loadCredentials("example-site")
 	if !errors.Is(err, ErrNoToken) {
 		t.Errorf("no token file: err = %v", err)
 	}

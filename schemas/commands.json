@@ -225,6 +225,137 @@
         ]
       },
       {
+        "name": "dns",
+        "description": "Check and fill in the DNS records in a site file",
+        "exit_codes": [
+          {
+            "code": 0,
+            "description": "The command worked"
+          },
+          {
+            "code": 1,
+            "description": "The command line is wrong"
+          },
+          {
+            "code": 2,
+            "description": "The config can't be loaded, or valjean can't start"
+          },
+          {
+            "code": 3,
+            "description": "The config's values can't be used"
+          },
+          {
+            "code": 4,
+            "description": "The command failed"
+          }
+        ],
+        "commands": [
+          {
+            "name": "check",
+            "description": "List the records the site file stands for, and report mistakes and what is missing; change nothing",
+            "arguments": [
+              {
+                "name": "site-file",
+                "description": "Site file with a dns part",
+                "required": true
+              }
+            ],
+            "exit_codes": [
+              {
+                "code": 0,
+                "description": "The command worked"
+              },
+              {
+                "code": 1,
+                "description": "The command line is wrong"
+              },
+              {
+                "code": 2,
+                "description": "The config can't be loaded, or valjean can't start"
+              },
+              {
+                "code": 3,
+                "description": "The config's values can't be used"
+              },
+              {
+                "code": 4,
+                "description": "The command failed"
+              }
+            ]
+          },
+          {
+            "name": "import",
+            "description": "Add the records of a zone file, exported from your DNS provider, to the site file",
+            "flags": [
+              {
+                "name": "--domain",
+                "description": "Domain the zone file is for, when the site file has several",
+                "value": {
+                  "type": "string"
+                }
+              }
+            ],
+            "arguments": [
+              {
+                "name": "files",
+                "description": "Zone file in the standard format (BIND), then the site file to add its records to",
+                "required": true,
+                "min": 2,
+                "max": 2
+              }
+            ],
+            "exit_codes": [
+              {
+                "code": 0,
+                "description": "The command worked"
+              },
+              {
+                "code": 1,
+                "description": "The command line is wrong"
+              },
+              {
+                "code": 2,
+                "description": "The config can't be loaded, or valjean can't start"
+              },
+              {
+                "code": 3,
+                "description": "The config's values can't be used"
+              },
+              {
+                "code": 4,
+                "description": "The command failed"
+              }
+            ]
+          },
+          {
+            "name": "update",
+            "description": "Download the newest pages about web hosts and email providers, and show which records changed",
+            "exit_codes": [
+              {
+                "code": 0,
+                "description": "The command worked"
+              },
+              {
+                "code": 1,
+                "description": "The command line is wrong"
+              },
+              {
+                "code": 2,
+                "description": "The config can't be loaded, or valjean can't start"
+              },
+              {
+                "code": 3,
+                "description": "The config's values can't be used"
+              },
+              {
+                "code": 4,
+                "description": "The command failed"
+              }
+            ]
+          }
+        ]
+      },
+      {
         "name": "help",
         "description": "Show help information",
         "arguments": [
@@ -793,7 +924,7 @@
       },
       {
         "name": "services",
-        "description": "Set up a site's redirects at Cloudflare from a config file, changing only what differs",
+        "description": "Set up a site's DNS and redirects at Cloudflare from its site file, changing only what differs",
         "exit_codes": [
           {
             "code": 0,
@@ -819,11 +950,11 @@
         "commands": [
           {
             "name": "apply",
-            "description": "Make what is live match the config, then try its live checks",
+            "description": "Make what is live match the site file, then confirm it",
             "arguments": [
               {
-                "name": "config-file",
-                "description": "Services config (JSON)",
+                "name": "site-file",
+                "description": "Site file with a dns or services part",
                 "required": true
               }
             ],
@@ -852,11 +983,11 @@
           },
           {
             "name": "check",
-            "description": "Fail when what is live differs from the config; print nothing when it doesn't",
+            "description": "Fail when what is live differs from the site file; print nothing when it doesn't",
             "arguments": [
               {
-                "name": "config-file",
-                "description": "Services config (JSON)",
+                "name": "site-file",
+                "description": "Site file with a dns or services part",
                 "required": true
               }
             ],
@@ -888,8 +1019,8 @@
             "description": "Show what apply would change; change nothing",
             "arguments": [
               {
-                "name": "config-file",
-                "description": "Services config (JSON)",
+                "name": "site-file",
+                "description": "Site file with a dns or services part",
                 "required": true
               }
             ],

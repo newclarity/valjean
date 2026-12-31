@@ -23,28 +23,28 @@ func NewServicesCmd() cliutil.Command {
 	c.CmdBase = cliutil.NewCmdBase(cliutil.CmdArgs{
 		Name:        "services",
 		Usage:       "services <plan|apply|check>",
-		Description: "Set up a site's redirects at Cloudflare from a config file, changing only what differs",
-		Order:       6,
+		Description: "Set up a site's DNS and redirects at Cloudflare from its site file, changing only what differs",
+		Order:       7,
 	})
 	return c
 }
 
 // servicesArg is the argument every services command takes.
 type servicesArg struct {
-	configFile string
+	siteFile string
 }
 
 func (a *servicesArg) argDefs() []*cliutil.ArgDef {
 	return []*cliutil.ArgDef{
-		{Name: "config-file", Usage: "Services config (JSON)", Required: true, String: &a.configFile, Example: "services.json"},
+		{Name: "site-file", Usage: "Site file with a dns or services part", Required: true, String: &a.siteFile, Example: "example.com.yaml"},
 	}
 }
 
 func (a *servicesArg) args(args cliutil.HandleArgs) valjean.ServicesArgs {
 	return valjean.ServicesArgs{
-		Context:    args.Context,
-		ConfigFile: a.configFile,
-		Options:    args.OptionsAs[*valjean.Options](),
-		Writer:     args.Writer,
+		Context:  args.Context,
+		SiteFile: a.siteFile,
+		Options:  args.OptionsAs[*valjean.Options](),
+		Writer:   args.Writer,
 	}
 }

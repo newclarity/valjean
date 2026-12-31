@@ -6,11 +6,13 @@ require (
 	github.com/JohannesKaufmann/html-to-markdown/v2 v2.5.2
 	github.com/hashicorp/go-hclog v1.6.3
 	github.com/hashicorp/go-plugin v1.8.0
+	github.com/miekg/dns v1.1.75
 	github.com/mikeschinkel/go-cfgstore v0.5.0
 	github.com/mikeschinkel/go-cliutil v0.7.0
 	github.com/mikeschinkel/go-dt v0.7.2
 	github.com/mikeschinkel/go-dt/appinfo v0.4.0
 	github.com/newclarity/valjean-ext v0.0.0-20261223231520-973155202511
+	golang.org/x/net v0.65.0
 	google.golang.org/grpc v1.86.0
 	gopkg.in/yaml.v3 v3.0.1
 )
@@ -25,7 +27,6 @@ require (
 	github.com/mikeschinkel/go-dt/dtx v0.3.0 // indirect
 	github.com/mikeschinkel/go-logutil v0.2.1 // indirect
 	github.com/oklog/run v1.1.0 // indirect
-	golang.org/x/net v0.65.0 // indirect
 	golang.org/x/sys v0.51.0 // indirect
 	golang.org/x/term v0.49.0 // indirect
 	golang.org/x/text v0.45.0 // indirect

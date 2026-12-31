@@ -62,6 +62,12 @@ func LoadPlan(args PlanArgs) (plan *migrate.Plan, err error) {
 	if err != nil {
 		goto end
 	}
+	for _, spec := range specs {
+		err = spec.CheckSources()
+		if err != nil {
+			goto end
+		}
+	}
 	planArgs = migrate.PlanArgs{SiteDir: siteDir, Specs: specs, Settings: settings, Context: args.Context}
 	if args.Options.Extensions != nil {
 		pipeline = args.Options.Extensions.Pipeline(args.Config.Extensions.Settings())
@@ -290,6 +296,7 @@ type InitArgs struct {
 	TablePrefix string
 	Options     *Options
 	Writer      cliutil.Writer
+	Context     context.Context
 }
 
 // Init drafts one site file per WordPress site found in the sources.
@@ -315,6 +322,7 @@ func Init(args InitArgs) (err error) {
 		Warn: func(format string, a ...any) {
 			args.Writer.Printf("warning: %s\n", fmt.Sprintf(format, a...))
 		},
+		DNS: newDrafter(args).draft,
 	})
 	if err != nil {
 		goto end

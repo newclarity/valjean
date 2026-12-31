@@ -61,5 +61,6 @@ func (c *InitCmd) Handle(args cliutil.HandleArgs) error {
 		TablePrefix: c.tablePrefix,
 		Options:     args.OptionsAs[*valjean.Options](),
 		Writer:      args.Writer,
+		Context:     args.Context,
 	})
 }

@@ -11,7 +11,7 @@ func init() {
 	cliutil.RegisterCommand(NewServicesApplyCmd, &ServicesCmd{})
 }
 
-// ServicesApplyCmd makes what is live match a services config.
+// ServicesApplyCmd makes what is live match a site file.
 type ServicesApplyCmd struct {
 	*cliutil.CmdBase
 	servicesArg
@@ -22,8 +22,8 @@ func NewServicesApplyCmd() cliutil.Command {
 	c := &ServicesApplyCmd{}
 	c.CmdBase = cliutil.NewCmdBase(cliutil.CmdArgs{
 		Name:        "apply",
-		Usage:       "services apply <services.json>",
-		Description: "Make what is live match the config, then try its live checks",
+		Usage:       "services apply <site.yaml>",
+		Description: "Make what is live match the site file, then confirm it",
 		Order:       2,
 		ArgDefs:     c.argDefs(),
 	})

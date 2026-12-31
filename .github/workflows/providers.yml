@@ -1,0 +1,41 @@
+name: providers
+
+# Checks the pages about web hosts and email providers. For a pull request it
+# runs the checks from the main branch, and reads the pull request's page as
+# data: it never checks out, builds or runs anything from the pull request.
+on:
+  pull_request_target:
+  schedule:
+    - cron: "17 9 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  # Never fetch newclarity modules through Go's public proxy.
+  GOPRIVATE: github.com/newclarity/*
+
+jobs:
+  providers:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: Check the pull request's page
+        if: github.event_name == 'pull_request_target'
+        env:
+          NUMBER: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          git fetch --no-tags origin "refs/pull/${NUMBER}/head"
+          go run ./cmd/check-providers --base HEAD --head "${HEAD_SHA}"
+      - name: Check every page
+        if: github.event_name != 'pull_request_target'
+        run: go run ./cmd/check-providers

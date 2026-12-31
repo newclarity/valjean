@@ -2,14 +2,17 @@ package valjeanpkg_test
 
 import (
 	"bytes"
+	"crypto/sha1"
 	"errors"
 	"flag"
+	"fmt"
 	"io/fs"
 	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/mikeschinkel/go-cfgstore"
 	"github.com/mikeschinkel/go-cliutil"
@@ -17,8 +20,12 @@ import (
 	"github.com/mikeschinkel/go-dt"
 	"github.com/newclarity/valjean/migrate"
 	"github.com/newclarity/valjean/oldurls"
+	"github.com/newclarity/valjean/providers"
 	"github.com/newclarity/valjean/services"
+	"github.com/newclarity/valjean/services/cloudflare"
 	"github.com/newclarity/valjean/services/cloudflare/cloudflaretest"
+	"github.com/newclarity/valjean/services/dns"
+	"github.com/newclarity/valjean/services/dns/dnstest"
 	_ "github.com/newclarity/valjean/valjeanpkg"
 	"github.com/newclarity/valjean/valjeanpkg/valjean"
 )
@@ -38,6 +45,8 @@ func TestMain(m *testing.M) {
 	if err != nil {
 		panic(err)
 	}
+	// Tests that look anything up start a nameserver of their own.
+	dns.Default = &dns.Client{Servers: []string{"127.0.0.1:1"}, Timeout: time.Millisecond}
 	os.Exit(m.Run())
 }
 
@@ -185,6 +194,7 @@ func TestDryRunAndCheckWriteNothing(t *testing.T) {
 }
 
 func TestInit(t *testing.T) {
+	servicesTest(t, func() string { return oldZone })
 	dir := t.TempDir()
 	sources := []string{"../testdata/example/export.xml", "../testdata/example/db.sql"}
 	res := run(t, append([]string{"init", "--dir", dir}, sources...)...)
@@ -195,7 +205,7 @@ func TestInit(t *testing.T) {
 	if err != nil {
 		t.Fatalf("site file not written: %v", err)
 	}
-	for _, want := range []string{"key: example-test", "table_prefix: wp_", "news: news  # 2, News & Notes", "redash: false"} {
+	for _, want := range []string{"key: example-test", "table_prefix: wp_", "news: news  # 2, News & Notes", "redash: false", "\n  example.test:\n", "\n    email: {provider: google-workspace}", "# Today: @ A 192.0.2.10"} {
 		if !strings.Contains(string(data), want) {
 			t.Errorf("site file lacks %q:\n%s", want, data)
 		}
@@ -207,6 +217,10 @@ func TestInit(t *testing.T) {
 	res = run(t, append([]string{"init", "--force", "--dir", dir}, sources...)...)
 	if res.Err != nil {
 		t.Errorf("init --force failed: %v", res.Err)
+	}
+	res = run(t, "dns", "check", filepath.Join(dir, "example.test.yaml"))
+	if !errors.Is(res.Err, dns.ErrMistakes) || !strings.Contains(res.Stdout, "is the website today") {
+		t.Errorf("dns check of a new site file: err = %v, stdout:\n%s", res.Err, res.Stdout)
 	}
 }
 
@@ -422,50 +436,266 @@ func TestRedirects(t *testing.T) {
 	}
 }
 
-func TestServices(t *testing.T) {
-	cf := cloudflaretest.New(t, "example.test")
-	cf.Site = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		http.Redirect(w, r, "https://example.test/new"+r.URL.Path, http.StatusMovedPermanently)
-	})
+// servicesTest is a fake Cloudflare and a local nameserver, so that nothing a
+// test does reaches the internet or this computer's own settings.
+func servicesTest(t *testing.T, zone func() string) (cf *cloudflaretest.Server) {
+	t.Helper()
+	cf = cloudflaretest.New(t, "example.test")
 	real := http.DefaultTransport
 	http.DefaultTransport = cf
 	t.Cleanup(func() { http.DefaultTransport = real })
 	t.Setenv("CLOUDFLARE_API_TOKEN", cloudflaretest.Token)
 	t.Setenv("CLOUDFLARE_ACCOUNT_ID", "")
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	if zone == nil {
+		zone = cf.ZoneFile
+	}
+	dnstest.New(t, zone).Use(t)
+	return cf
+}
 
+func has(t *testing.T, res cliutiltest.Result, wants ...string) {
+	t.Helper()
+	for _, want := range wants {
+		if !strings.Contains(res.Stdout, want) {
+			t.Errorf("output lacks %q:\n%s", want, res.Stdout)
+		}
+	}
+}
+
+func TestServices(t *testing.T) {
+	cf := servicesTest(t, nil)
+	cf.Site = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, "https://example.test/new"+r.URL.Path, http.StatusMovedPermanently)
+	})
 	dir := t.TempDir()
-	config := filepath.Join(dir, "services.json")
+	site := filepath.Join(dir, "example.test.yaml")
 	list := filepath.Join(dir, "list.tsv")
 	writeFile(t, list, "source\ttarget\n/a/\t/new/a/\n/b/\t/new/b/\n")
-	writeFile(t, config, `{
-		"domain": "example.test",
-		"bulk_redirects": {"list": "old_urls", "file": "list.tsv", "live_checks": ["^/b"]},
-		"wildcard_redirects": [{"ref": "c", "description": "Old c", "path": "/c/*", "target": "/new/c/x", "live_check": "/c/x"}]
-	}`)
+	writeFile(t, site, `key: example
+domains: [example.test]
+services:
+  bulk_redirects: {file: list.tsv, live_checks: ["^/b"]}
+  wildcard_redirects:
+    - {ref: c, description: Old c, path: /c/*, target: /new/c/x, live_check: /c/x}
+`)
 
-	res := run(t, "services", "plan", config)
-	if res.Err != nil || !strings.Contains(res.Stdout, "add redirect list old_urls (Old URLs of example.test): 2 new") {
-		t.Errorf("plan: err = %v, stdout:\n%s", res.Err, res.Stdout)
+	res := run(t, "services", "plan", site)
+	if res.Err != nil {
+		t.Errorf("plan: %v", res.Err)
 	}
-	res = run(t, "services", "apply", "--dry-run", config)
+	has(t, res, "add redirect list example_test_old_urls (Old URLs of example.test): 2 new")
+	res = run(t, "services", "apply", "--dry-run", site)
 	if res.Err != nil || !strings.Contains(res.Stdout, "nothing changed") || len(cf.Writes()) != 0 {
 		t.Errorf("apply --dry-run: err = %v, writes %q, stdout:\n%s", res.Err, cf.Writes(), res.Stdout)
 	}
-	res = run(t, "services", "check", config)
+	res = run(t, "services", "check", site)
 	if !errors.Is(res.Err, services.ErrDiffers) || res.ExitCode == 0 {
 		t.Errorf("check before apply: err = %v, exit %d", res.Err, res.ExitCode)
 	}
-	res = run(t, "services", "apply", config)
+	res = run(t, "services", "apply", site)
 	if res.Err != nil || strings.Count(res.Stdout, "done: ") != 3 {
 		t.Errorf("apply: err = %v, stdout:\n%s", res.Err, res.Stdout)
 	}
-	res = run(t, "services", "check", config)
+	res = run(t, "services", "check", site)
 	if res.Err != nil || res.Stdout != "" {
 		t.Errorf("check after apply: err = %v, stdout %q; want silence", res.Err, res.Stdout)
 	}
 	writeFile(t, list, "source\ttarget\n/a/\t/new/a/\n/b/\t/other/\n")
-	res = run(t, "services", "check", config)
-	if !errors.Is(res.Err, services.ErrDiffers) || !strings.Contains(res.Stdout, "~ example.test/b/ -> https://example.test/other/ (live: https://example.test/new/b/)") {
-		t.Errorf("check of a changed list: err = %v, stdout:\n%s", res.Err, res.Stdout)
+	res = run(t, "services", "check", site)
+	if !errors.Is(res.Err, services.ErrDiffers) {
+		t.Errorf("check of a changed list: err = %v", res.Err)
+	}
+	has(t, res, "~ example.test/b/ -> https://example.test/other/ (live: https://example.test/new/b/)")
+	t.Setenv("CLOUDFLARE_API_TOKEN", "")
+	res = run(t, "services", "plan", site)
+	if !errors.Is(res.Err, cloudflare.ErrNoToken) {
+		t.Errorf("plan without a token: err = %v", res.Err)
+	}
+	has(t, res, "Account > Account Filter Lists > Edit", "~/.config/valjean/cloudflare.env")
+}
+
+const oldZone = `example.test. NS ns1.oldhost.example.
+example.test. A 192.0.2.10
+www.example.test. CNAME example.test.
+example.test. MX 1 smtp.google.com.
+example.test. TXT "v=spf1 include:_spf.google.com ~all"
+google._domainkey.example.test. TXT "v=DKIM1; p=AAAA"
+_dmarc.example.test. TXT "v=DMARC1; p=none"
+`
+
+// From a domain at another DNS provider to one that uses Cloudflare.
+func TestDNS(t *testing.T) {
+	var cf *cloudflaretest.Server
+	switched := false
+	cf = servicesTest(t, func() string {
+		if switched {
+			return cf.ZoneFile()
+		}
+		return oldZone
+	})
+	cf.Zones, cf.Pending = 0, true
+	site := filepath.Join(t.TempDir(), "example.test.yaml")
+	const head = `# My site.
+key: example
+domains: [example.test, www.example.test]
+dns:
+  example.test:
+    website: {host: github-pages, account: example} # Not the old host.
+`
+	writeFile(t, site, head)
+	res := run(t, "dns", "check", site)
+	if !errors.Is(res.Err, dns.ErrMistakes) || res.ExitCode == 0 {
+		t.Errorf("check: err = %v, exit %d", res.Err, res.ExitCode)
+	}
+	has(t, res, "example.test: 9 records", "185.199.108.153  (website, proxied)", "email: {provider: google-workspace}", "ns1.oldhost.example")
+
+	zone := filepath.Join(t.TempDir(), "example.test.zone")
+	writeFile(t, zone, "$ORIGIN example.test.\n$TTL 300\n"+oldZone+"unseen A 192.0.2.30\n")
+	res = run(t, "dns", "import", "--dry-run", zone, site)
+	if res.Err != nil || readFile(t, site) != head {
+		t.Errorf("import --dry-run: err = %v, file:\n%s", res.Err, readFile(t, site))
+	}
+	res = run(t, "dns", "import", zone, site)
+	if res.Err != nil {
+		t.Fatalf("import: %v", res.Err)
+	}
+	has(t, res, "added email: {provider: google-workspace}", "added unseen A 192.0.2.30", "left out @ A 192.0.2.10: it's where the website is today")
+	text := readFile(t, site)
+	if !strings.Contains(text, "# Not the old host.\n") || !strings.HasPrefix(text, "# My site.\n") || strings.Contains(text, "192.0.2.10") {
+		t.Errorf("after import:\n%s", text)
+	}
+	res = run(t, "dns", "import", zone, site)
+	if res.Err != nil || readFile(t, site) != text {
+		t.Errorf("import again: err = %v, file:\n%s", res.Err, readFile(t, site))
+	}
+	res = run(t, "dns", "check", site)
+	if res.Err != nil || strings.Contains(res.Stdout, "error:") || strings.Contains(res.Stdout, "warning:") {
+		t.Errorf("check after import: err = %v, stdout:\n%s", res.Err, res.Stdout)
+	}
+	if len(cf.Writes()) != 0 {
+		t.Errorf("the dns commands wrote %q", cf.Writes())
+	}
+
+	res = run(t, "services", "plan", site)
+	if res.Err != nil || len(cf.Writes()) != 0 {
+		t.Errorf("plan: err = %v, writes %q", res.Err, cf.Writes())
+	}
+	has(t, res, "add domain example.test\n", "add DNS record unseen.example.test A 192.0.2.30\n")
+}
+
+// Without the domain in DNS there is nothing to compare, and the user must know.
+func TestDNSOfUnknownDomain(t *testing.T) {
+	servicesTest(t, func() string { return "else.test. A 192.0.2.1\n" })
+	site := filepath.Join(t.TempDir(), "example.test.yaml")
+	writeFile(t, site, "key: x\ndomains: [example.test]\ndns:\n  example.test:\n    email: {provider: none}\n")
+	res := run(t, "dns", "check", site)
+	if res.Err != nil {
+		t.Errorf("check: %v", res.Err)
+	}
+	has(t, res, "warning: found no DNS for example.test today")
+}
+
+// The local nameserver plays Cloudflare's from the start here, since Confirm
+// asks those and the old ones never have the new records.
+func TestSwitch(t *testing.T) {
+	cf := servicesTest(t, nil)
+	cf.Zones, cf.Pending = 0, true
+	site := filepath.Join(t.TempDir(), "example.test.yaml")
+	writeFile(t, site, `key: example
+domains: [example.test]
+dns:
+  example.test:
+    website: {host: github-pages, account: example}
+    email: {provider: cloudflare-email-routing}
+    records:
+      - {name: _dmarc, type: TXT, value: v=DMARC1; p=none}
+`)
+	res := run(t, "services", "apply", site)
+	if res.Err != nil {
+		t.Errorf("apply: %v\n%s", res.Err, res.Stdout)
+	}
+	has(t, res, "done: add domain example.test", "Before you switch: ", "  ada.ns.cloudflare.com\n  bob.ns.cloudflare.com\n", "services check example.test.yaml")
+	res = run(t, "services", "check", site)
+	if !errors.Is(res.Err, services.ErrNotSwitched) || res.ExitCode == 0 {
+		t.Errorf("check before the switch: err = %v", res.Err)
+	}
+	cf.Pending = false
+	res = run(t, "services", "check", site)
+	if res.Err != nil || res.Stdout != "" {
+		t.Errorf("check after the switch: err = %v, stdout %q; want silence", res.Err, res.Stdout)
+	}
+	cf.RemoveRecords("CNAME")
+	res = run(t, "services", "check", site)
+	if !errors.Is(res.Err, services.ErrDiffers) {
+		t.Errorf("check without a record: err = %v", res.Err)
+	}
+}
+
+func TestDNSUpdate(t *testing.T) {
+	cf := servicesTest(t, func() string { return oldZone })
+	catalog, err := providers.BuiltIn()
+	if err != nil {
+		t.Fatal(err)
+	}
+	pages := map[string]string{}
+	for _, page := range catalog.Pages() {
+		pages[page.Path()] = page.Text
+	}
+	id := func(text string) string {
+		return fmt.Sprintf("%x", sha1.Sum(fmt.Appendf(nil, "blob %d\x00%s", len(text), text)))
+	}
+	tamper := false
+	cf.Site = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var tree []string
+		_, blob, found := strings.Cut(r.URL.Path, "/blobs/")
+		for name, text := range pages {
+			tree = append(tree, fmt.Sprintf(`{"path": %q, "type": "blob", "sha": %q}`, name, id(text)))
+			if found && id(text) == blob {
+				if tamper {
+					text += "x"
+				}
+				_, _ = w.Write([]byte(text))
+			}
+		}
+		if !found {
+			_, _ = fmt.Fprintf(w, `{"tree": [%s, {"path": "page.go", "type": "blob", "sha": "x"}]}`, strings.Join(tree, ","))
+		}
+	})
+	site := filepath.Join(t.TempDir(), "example.test.yaml")
+	writeFile(t, site, "key: example\ndomains: [example.test]\ndns:\n  example.test:\n    email: {provider: google-workspace}\n")
+
+	res := run(t, "dns", "update")
+	if res.Err != nil || !strings.Contains(res.Stdout, "are the newest") {
+		t.Errorf("update with nothing new: err = %v, stdout:\n%s", res.Err, res.Stdout)
+	}
+	const name = "email/google-workspace.md"
+	pages[name] = strings.ReplaceAll(pages[name], "smtp.google.com", "smtp2.google.com")
+	res = run(t, "dns", "check", site)
+	has(t, res, "Newer pages", "1 smtp.google.com")
+	tamper = true
+	res = run(t, "dns", "update")
+	if !errors.Is(res.Err, valjean.ErrDownloadingPages) {
+		t.Errorf("update with a page that isn't what GitHub lists: err = %v", res.Err)
+	}
+	tamper = false
+	res = run(t, "dns", "update", "--dry-run")
+	has(t, res, "changed: "+name, "smtp2.google.com", "nothing written")
+	res = run(t, "dns", "check", site)
+	has(t, res, "1 smtp.google.com")
+	res = run(t, "dns", "update")
+	if res.Err != nil {
+		t.Errorf("update: %v", res.Err)
+	}
+	res = run(t, "dns", "check", site)
+	has(t, res, "1 smtp2.google.com")
+	if strings.Contains(res.Stdout, "Newer pages") {
+		t.Errorf("still offers newer pages:\n%s", res.Stdout)
+	}
+	good := pages[name]
+	pages[name] = strings.ReplaceAll(good, "smtp2.google.com", "smtp.evil.example")
+	res = run(t, "dns", "update")
+	if res.Err == nil {
+		t.Errorf("update took a mail server outside the provider's domains:\n%s", res.Stdout)
 	}
 }

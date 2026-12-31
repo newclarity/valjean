@@ -11,7 +11,7 @@ func init() {
 	cliutil.RegisterCommand(NewServicesCheckCmd, &ServicesCmd{})
 }
 
-// ServicesCheckCmd fails when what is live differs from a services config.
+// ServicesCheckCmd fails when what is live differs from a site file.
 type ServicesCheckCmd struct {
 	*cliutil.CmdBase
 	servicesArg
@@ -22,8 +22,8 @@ func NewServicesCheckCmd() cliutil.Command {
 	c := &ServicesCheckCmd{}
 	c.CmdBase = cliutil.NewCmdBase(cliutil.CmdArgs{
 		Name:        "check",
-		Usage:       "services check <services.json>",
-		Description: "Fail when what is live differs from the config; print nothing when it doesn't",
+		Usage:       "services check <site.yaml>",
+		Description: "Fail when what is live differs from the site file; print nothing when it doesn't",
 		Order:       3,
 		ArgDefs:     c.argDefs(),
 	})

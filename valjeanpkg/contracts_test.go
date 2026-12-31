@@ -7,6 +7,7 @@ import (
 	"github.com/newclarity/valjean/exthost"
 	"github.com/newclarity/valjean/migrate"
 	"github.com/newclarity/valjean/services"
+	"github.com/newclarity/valjean/services/dns"
 	"github.com/newclarity/valjean/sitespec"
 	"github.com/newclarity/valjean/valjeanpkg/valjean"
 )
@@ -21,8 +22,9 @@ func TestContracts(t *testing.T) {
 		Since:  "v0.2.0 (2026-12-23)",
 		Formats: []contracttest.Format{
 			{Name: "config", Type: valjean.Config{}, Direction: "read", AllOptional: true},
-			{Name: "site-file", Type: sitespec.Spec{}, Direction: "read", Tag: "yaml", OneOrMany: []any{sitespec.Targets{}}},
-			{Name: "services", Type: services.Config{}, Direction: "read", AllOptional: true, OneOrMany: []any{services.Patterns{}}},
+			{Name: "site-file", Type: sitespec.Spec{}, Direction: "read", Tag: "yaml", OneOrMany: []any{sitespec.Targets{}, services.Patterns{}}},
+			{Name: "provider-page", Type: dns.Page{}, Direction: "read", Tag: "yaml"},
+			{Name: "provider-pages", Type: valjean.DownloadedPages{}, Direction: "read"},
 			{Name: "extensions", Type: exthost.StoreData{}, Direction: "read"},
 			{Name: "extension-signature", Type: exthost.SignatureFile{}, Direction: "read"},
 			{Name: "author-key", Type: exthost.KeyFile{}, Direction: "read"},

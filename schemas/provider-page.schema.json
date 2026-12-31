@@ -1,0 +1,125 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "provider-page",
+  "description": "Page is the YAML at the top of a provider's page. It says which records the provider needs.",
+  "type": "object",
+  "properties": {
+    "name": {
+      "description": "Name is what a site file calls the provider, and the page's file name.",
+      "type": "string"
+    },
+    "domain": {
+      "description": "Domain is the provider's own domain, which its sources must be on.",
+      "type": "string"
+    },
+    "sources": {
+      "description": "Sources are pages of the provider's documentation that give the records.",
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "records": {
+      "description": "Records are the records to create. A value may hold {account}.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Record"
+      }
+    },
+    "ask_user": {
+      "description": "AskUser lists records whose values only the user can get.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Ask"
+      }
+    },
+    "provider_adds": {
+      "description": "ProviderAdds picks records that the provider makes at Cloudflare itself, so that Valjean leaves them alone.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Match"
+      }
+    },
+    "before_switching": {
+      "description": "BeforeSwitching is what the user has to do before changing nameservers.",
+      "type": "string"
+    }
+  },
+  "required": [
+    "name",
+    "domain",
+    "sources"
+  ],
+  "$defs": {
+    "Ask": {
+      "description": "Ask is a record whose value the user has to get from the provider.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "type": {
+          "type": "string"
+        },
+        "note": {
+          "description": "Note says what the value is and where to get it.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "type",
+        "note"
+      ]
+    },
+    "Match": {
+      "description": "Match picks records by name and, when given, by type and value.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "type": {
+          "type": "string"
+        },
+        "value": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name"
+      ]
+    },
+    "Record": {
+      "description": "Record is one DNS record.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "description": "Name is the part before the domain, such as shop, or @ for the bare domain.",
+          "type": "string"
+        },
+        "type": {
+          "description": "Type is A, AAAA, CNAME, MX, TXT, SRV, CAA or NS.",
+          "type": "string"
+        },
+        "value": {
+          "description": "Value is what the record holds, as a zone file has it, without quotes around text and without an MX record's priority.",
+          "type": "string"
+        },
+        "priority": {
+          "description": "Priority is for MX records. Servers with a lower one are tried first.",
+          "type": "integer"
+        },
+        "proxied": {
+          "description": "Proxied sends visitors through Cloudflare (the orange cloud). It is for A, AAAA and CNAME records.",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "name",
+        "type",
+        "value"
+      ]
+    }
+  }
+}

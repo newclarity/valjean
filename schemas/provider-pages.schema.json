@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "provider-pages",
+  "description": "DownloadedPages is the file that dns update writes.",
+  "type": "object",
+  "properties": {
+    "built_in": {
+      "description": "BuiltIn identifies the pages inside the Valjean that downloaded these. Another version of Valjean has its own, which may be newer.",
+      "type": "string"
+    },
+    "pages": {
+      "description": "Pages holds each page's text by its path, such as host/github-pages.md.",
+      "type": "object",
+      "additionalProperties": {
+        "type": "string"
+      }
+    }
+  },
+  "required": [
+    "built_in",
+    "pages"
+  ]
+}

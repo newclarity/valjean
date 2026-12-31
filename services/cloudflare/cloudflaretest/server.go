@@ -31,6 +31,9 @@ const (
 	prefix = "/client/v4"
 )
 
+// Nameservers are the ones the domain gets.
+var Nameservers = []string{"ada.ns.cloudflare.com", "bob.ns.cloudflare.com"}
+
 // Object is a JSON object.
 type Object = map[string]any
 
@@ -52,8 +55,14 @@ type Server struct {
 	Rules map[string][]Object
 	// Forbidden holds the start of each path the token has no permission for.
 	Forbidden []string
-	// Zones is how many zones the domain has.
+	// Zones is how many zones the domain has. With none, adding it makes one.
 	Zones int
+	// Pending is whether the domain still uses other nameservers.
+	Pending bool
+	// Accounts is how many accounts the token sees.
+	Accounts int
+	// Records holds the domain's DNS records.
+	Records []Object
 	// Busy is how many writes to refuse with a 429 first.
 	Busy int
 	// FailUpdates makes list updates end as failed.
@@ -72,7 +81,7 @@ type Server struct {
 // New starts a server for a domain with nothing set up.
 func New(t testing.TB, domain string) *Server {
 	t.Helper()
-	s := &Server{Domain: domain, Zones: 1, Rules: map[string][]Object{}}
+	s := &Server{Domain: domain, Zones: 1, Accounts: 1, Rules: map[string][]Object{}}
 	s.http = httptest.NewServer(http.HandlerFunc(s.serve))
 	t.Cleanup(s.http.Close)
 	return s
@@ -102,6 +111,13 @@ func (s *Server) Writes() []string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return slices.Clone(s.writes)
+}
+
+// RemoveRecords takes away the records of a type, as if by hand.
+func (s *Server) RemoveRecords(recordType string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.Records = slices.DeleteFunc(s.Records, func(r Object) bool { return r["type"] == recordType })
 }
 
 // Rule returns the rule with a ref, or nil.
@@ -162,8 +178,18 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 	parts := strings.Split(strings.Trim(path, "/"), "/")
 	scope := strings.Join(parts[:min(2, len(parts))], "/")
 	switch {
+	case path == "/zones" && r.Method == http.MethodPost:
+		s.addZone(w, r)
 	case path == "/zones":
 		s.zones(w, r)
+	case path == "/accounts":
+		accounts := []Object{}
+		for i := range s.Accounts {
+			accounts = append(accounts, Object{"id": "account-" + strconv.Itoa(i+1)})
+		}
+		ok(w, accounts, Object{"page": 1, "total_pages": 1})
+	case scope == "zones/"+Zone && len(parts) > 2 && parts[2] == "dns_records":
+		s.records(w, r, parts[3:])
 	case scope == "accounts/"+Account && len(parts) > 3 && parts[2] == "rules" && parts[3] == "lists":
 		s.lists(w, r, parts[4:])
 	case (scope == "accounts/"+Account || scope == "zones/"+Zone) && len(parts) > 2 && parts[2] == "rulesets":
@@ -175,18 +201,141 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) zones(w http.ResponseWriter, r *http.Request) {
 	zones := []Object{}
-	if r.URL.Query().Get("name") == s.Domain {
+	if name := r.URL.Query().Get("name"); name == "" || name == s.Domain {
 		for i := range s.Zones {
 			id := Account
 			if i > 0 {
 				id = "account-" + strconv.Itoa(i+1)
 			}
 			if r.URL.Query().Get("account.id") == "" || r.URL.Query().Get("account.id") == id {
-				zones = append(zones, Object{"id": "zone-" + strconv.Itoa(i+1), "account": Object{"id": id}})
+				zone := s.zone()
+				zone["id"], zone["account"] = "zone-"+strconv.Itoa(i+1), Object{"id": id}
+				zones = append(zones, zone)
 			}
 		}
 	}
 	ok(w, zones, Object{"page": 1, "total_pages": 1})
+}
+
+func (s *Server) zone() Object {
+	status := "active"
+	if s.Pending {
+		status = "pending"
+	}
+	return Object{"id": Zone, "status": status, "name_servers": Nameservers, "account": Object{"id": Account}}
+}
+
+func (s *Server) addZone(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Name, Type string
+		Account    struct{ ID string }
+	}
+	if !decode(w, r, &in) {
+		return
+	}
+	if s.Zones > 0 || in.Name != s.Domain || in.Type != "full" || in.Account.ID != Account {
+		fail(w, http.StatusBadRequest, 1061, "can't add "+in.Name)
+		return
+	}
+	s.Zones, s.Pending = 1, true
+	ok(w, s.zone(), nil)
+}
+
+// records keeps the API's rules: no CNAME beside an address, no record twice,
+// text in quotes, and data instead of content for SRV and CAA.
+func (s *Server) records(w http.ResponseWriter, r *http.Request, parts []string) {
+	if r.Method == http.MethodGet {
+		const perPage = 3
+		page, err := strconv.Atoi(r.URL.Query().Get("page"))
+		if err != nil {
+			page = 1
+		}
+		from := min((page-1)*perPage, len(s.Records))
+		ok(w, s.Records[from:min(from+perPage, len(s.Records))], Object{"page": page, "total_pages": (len(s.Records) + perPage - 1) / perPage})
+		return
+	}
+	at := -1
+	if len(parts) == 1 {
+		at = slices.IndexFunc(s.Records, func(rec Object) bool { return rec["id"] == parts[0] })
+	}
+	if r.Method != http.MethodPost && at < 0 {
+		fail(w, http.StatusNotFound, 81044, "Record does not exist.")
+		return
+	}
+	if r.Method == http.MethodDelete {
+		s.Records = slices.Delete(s.Records, at, at+1)
+		ok(w, Object{"id": parts[0]}, nil)
+		return
+	}
+	in := Object{}
+	if !decode(w, r, &in) {
+		return
+	}
+	data, hasData := in["data"].(Object)
+	content, _ := in["content"].(string)
+	switch in["type"] {
+	case "SRV":
+		content = fmt.Sprintf("%v %v %v %v", data["priority"], data["weight"], data["port"], data["target"])
+	case "CAA":
+		content = fmt.Sprintf("%v %v %q", data["flags"], data["tag"], data["value"])
+	case "TXT":
+		hasData = !strings.HasPrefix(content, `"`)
+	}
+	if hasData != (in["type"] == "SRV" || in["type"] == "CAA") || content == "" {
+		fail(w, http.StatusBadRequest, 9000, "DNS record is invalid")
+		return
+	}
+	in["content"] = content
+	for i, rec := range s.Records {
+		if i == at || rec["name"] != in["name"] {
+			continue
+		}
+		if rec["type"] == in["type"] && rec["content"] == content {
+			fail(w, http.StatusBadRequest, 81058, "An identical record already exists.")
+			return
+		}
+		if address(rec) && address(in) && (rec["type"] == "CNAME" || in["type"] == "CNAME") {
+			fail(w, http.StatusBadRequest, 81053, "An A, AAAA, or CNAME record with that host already exists.")
+			return
+		}
+	}
+	if at >= 0 {
+		in["id"] = parts[0]
+		s.Records[at] = in
+	} else {
+		in["id"] = s.id("record")
+		s.Records = append(s.Records, in)
+	}
+	ok(w, in, nil)
+}
+
+func address(rec Object) bool {
+	return rec["type"] == "A" || rec["type"] == "AAAA" || rec["type"] == "CNAME"
+}
+
+// ZoneFile gives the domain's records as its nameservers would, with an
+// address of Cloudflare's in place of a proxied one.
+func (s *Server) ZoneFile() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var b strings.Builder
+	for _, ns := range Nameservers {
+		fmt.Fprintf(&b, "%s. NS %s.\n", s.Domain, ns)
+	}
+	for _, rec := range s.Records {
+		content := rec["content"].(string)
+		switch {
+		case rec["proxied"] == true:
+			fmt.Fprintf(&b, "%s. A 104.16.0.1\n", rec["name"])
+			continue
+		case rec["type"] == "CNAME" || rec["type"] == "SRV":
+			content += "."
+		case rec["type"] == "MX":
+			content = fmt.Sprintf("%v %s.", rec["priority"], content)
+		}
+		fmt.Fprintf(&b, "%s. %s %s\n", rec["name"], rec["type"], content)
+	}
+	return b.String()
 }
 
 func (s *Server) lists(w http.ResponseWriter, r *http.Request, parts []string) {

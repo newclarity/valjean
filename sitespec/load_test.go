@@ -81,7 +81,8 @@ func TestLoadRejects(t *testing.T) {
 		{"unknown key", "key: s\ndomains: [s.test]\nsources: {wxr: x.xml}\ncolour: red\n", ErrParsingSiteFile},
 		{"bad key", "key: Bad Key\ndomains: [s.test]\nsources: {wxr: x.xml}\n", ErrInvalidKey},
 		{"no domains", "key: s\nsources: {wxr: x.xml}\n", ErrNoDomains},
-		{"no sources", "key: s\ndomains: [s.test]\n", ErrNoSources},
+		{"unknown dns key", "key: s\ndomains: [s.test]\ndns: {s.test: {mail: x}}\n", ErrParsingSiteFile},
+		{"unknown services key", "key: s\ndomains: [s.test]\nservices: {bulk_redirects: {lists: x}}\n", ErrParsingSiteFile},
 		{"bad action", "key: s\ndomains: [s.test]\nsources: {wxr: x.xml}\nitems: [{path: /a/, action: delete}]\n", ErrInvalidAction},
 		{"redirect without to", "key: s\ndomains: [s.test]\nsources: {wxr: x.xml}\nitems: [{path: /a/, action: redirect}]\n", ErrRedirectNeedsTo},
 		{"empty item", "key: s\ndomains: [s.test]\nsources: {wxr: x.xml}\nitems: [{path: /a/}]\n", ErrEmptyItem},
@@ -128,5 +129,43 @@ func TestStarterParses(t *testing.T) {
 	}
 	if spec.Sources.TablePrefix != "wp_" || spec.Taxonomies["category"].Hugo != "categories" {
 		t.Errorf("starter values lost: %+v", spec)
+	}
+}
+
+func TestNoSources(t *testing.T) {
+	spec, err := Load(writeSpec(t, "s.yaml", "key: s\ndomains: [s.test]\ndns:\n  S.test:\n    records: [{name: a, type: A, value: 192.0.2.1}]\n"))
+	if err != nil {
+		t.Fatalf("a site file without sources should load for the dns commands: %v", err)
+	}
+	if spec.DNS["s.test"] == nil {
+		t.Errorf("dns = %v, want its domain in lowercase", spec.DNS)
+	}
+	if !errors.Is(spec.CheckSources(), ErrNoSources) {
+		t.Errorf("CheckSources() = %v, want ErrNoSources", spec.CheckSources())
+	}
+}
+
+func TestOneDNSSectionPerDomain(t *testing.T) {
+	dir := t.TempDir()
+	var fps []dt.Filepath
+	for _, name := range []string{"a", "b"} {
+		fp := filepath.Join(dir, name+".yaml")
+		err := os.WriteFile(fp, []byte("key: "+name+"\ndomains: ["+name+".s.test]\ndns: {s.test: {}}\n"), 0o644)
+		if err != nil {
+			t.Fatal(err)
+		}
+		fps = append(fps, dt.Filepath(fp))
+	}
+	_, err := LoadAll(fps)
+	if !errors.Is(err, ErrDuplicateDNS) {
+		t.Errorf("LoadAll() error = %v, want ErrDuplicateDNS", err)
+	}
+	spec, err := Load(fps[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = spec.CheckNeighbors()
+	if !errors.Is(err, ErrDuplicateDNS) {
+		t.Errorf("CheckNeighbors() = %v, want ErrDuplicateDNS", err)
 	}
 }

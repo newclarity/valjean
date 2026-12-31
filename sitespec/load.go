@@ -2,7 +2,11 @@ package sitespec
 
 import (
 	"bytes"
+	"errors"
+	"io/fs"
+	"os"
 	"regexp"
+	"slices"
 	"strings"
 
 	"gopkg.in/yaml.v3"
@@ -70,7 +74,9 @@ func LoadAll(fps []dt.Filepath) (specs []*Spec, err error) {
 	var seen map[string]dt.Filepath
 	var prev dt.Filepath
 	var dup bool
+	var dnsIn map[string]dt.Filepath
 
+	dnsIn = map[string]dt.Filepath{}
 	seen = map[string]dt.Filepath{}
 	for _, fp := range fps {
 		spec, err = Load(fp)
@@ -84,6 +90,13 @@ func LoadAll(fps []dt.Filepath) (specs []*Spec, err error) {
 			continue
 		}
 		seen[spec.Key] = fp
+		for domain := range spec.DNS {
+			prev, dup = dnsIn[domain]
+			if dup {
+				errs = append(errs, NewErr(ErrDuplicateDNS, "domain", domain, "first", string(prev), "second", string(fp)))
+			}
+			dnsIn[domain] = fp
+		}
 		specs = append(specs, spec)
 	}
 	err = CombineErrs(errs)
@@ -100,6 +113,12 @@ func (s *Spec) applyDefaults() {
 	for _, it := range s.Items {
 		it.Path = normalizePath(it.Path)
 	}
+	for domain, section := range s.DNS {
+		if domain != strings.ToLower(domain) {
+			delete(s.DNS, domain)
+			s.DNS[strings.ToLower(domain)] = section
+		}
+	}
 }
 
 // Validate reports every problem in the site file at once.
@@ -111,9 +130,6 @@ func (s *Spec) Validate() (err error) {
 	}
 	if len(s.Domains) == 0 {
 		errs = append(errs, NewErr(ErrNoDomains))
-	}
-	if s.Sources.WXR == "" && s.Sources.Dump == "" {
-		errs = append(errs, NewErr(ErrNoSources))
 	}
 	for name, tax := range s.Taxonomies {
 		errs = append(errs, validateTaxonomy(name, tax)...)
@@ -142,6 +158,88 @@ func (s *Spec) Validate() (err error) {
 	errs = append(errs, validateListSettings(&s.Redirects)...)
 	err = CombineErrs(errs)
 	return err
+}
+
+// CheckSources fails when the site file names nothing to convert.
+func (s *Spec) CheckSources() (err error) {
+	if s.Sources.WXR == "" && s.Sources.Dump == "" {
+		err = NewErr(ErrNoSources, s.Filepath.ErrKV())
+	}
+	return err
+}
+
+// DNSDomains lists the domains that the text of a site file has a dns section
+// for. It is nil for a file that isn't a site file.
+func DNSDomains(data []byte) (domains []string) {
+	var doc struct {
+		Key string               `yaml:"key"`
+		DNS map[string]yaml.Node `yaml:"dns"`
+	}
+	var err error
+
+	err = yaml.Unmarshal(data, &doc)
+	if err != nil || doc.Key == "" {
+		goto end
+	}
+	for domain := range doc.DNS {
+		domains = append(domains, strings.ToLower(domain))
+	}
+	slices.Sort(domains)
+end:
+	return domains
+}
+
+// Neighbors lists the other site files in a folder that have a dns section
+// for a domain.
+func Neighbors(fp dt.Filepath, domain string) (others []dt.Filepath, err error) {
+	var entries []os.DirEntry
+	var data []byte
+	var other dt.Filepath
+
+	entries, err = os.ReadDir(string(fp.Dir()))
+	if errors.Is(err, fs.ErrNotExist) {
+		err = nil
+		goto end
+	}
+	if err != nil {
+		err = NewErr(ErrReadingSiteFile, fp.ErrKV(), err)
+		goto end
+	}
+	for _, entry := range entries {
+		other = dt.FilepathJoin(fp.Dir(), entry.Name())
+		if entry.IsDir() || other.Ext() != ".yaml" || other.Base() == fp.Base() {
+			continue
+		}
+		data, err = other.ReadFile()
+		if err != nil {
+			err = NewErr(ErrReadingSiteFile, other.ErrKV(), err)
+			goto end
+		}
+		if slices.Contains(DNSDomains(data), domain) {
+			others = append(others, other)
+		}
+	}
+end:
+	return others, err
+}
+
+// CheckNeighbors fails when another site file in the same folder has a dns
+// section for one of this file's domains.
+func (s *Spec) CheckNeighbors() error {
+	var errs []error
+	var others []dt.Filepath
+	var err error
+
+	for domain := range s.DNS {
+		others, err = Neighbors(s.Filepath, domain)
+		if err != nil {
+			errs = append(errs, err)
+		}
+		for _, other := range others {
+			errs = append(errs, NewErr(ErrDuplicateDNS, "domain", domain, "first", string(s.Filepath), "second", string(other)))
+		}
+	}
+	return CombineErrs(errs)
 }
 
 func validateTaxonomy(name string, tax *Taxonomy) (errs []error) {

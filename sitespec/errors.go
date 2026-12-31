@@ -9,6 +9,7 @@ var (
 	ErrParsingSiteFile     = errors.New("parsing site file")
 	ErrWritingSiteFile     = errors.New("writing site file")
 	ErrDuplicateKey        = errors.New("two site files use the same key")
+	ErrDuplicateDNS        = errors.New("two site files have a dns section for the same domain; keep it in one of them")
 	ErrInvalidKey          = errors.New("key must be lowercase letters, digits and dashes")
 	ErrNoDomains           = errors.New("domains must list at least one host name")
 	ErrNoSources           = errors.New("sources must name a wxr file, a dump file, or both")

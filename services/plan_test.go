@@ -23,6 +23,9 @@ func (p *fakeProvider) Live(context.Context, *Config) ([]Resource, error) {
 	return slices.Clone(p.live), nil
 }
 
+func (p *fakeProvider) Status() map[string]DomainStatus  { return nil }
+func (p *fakeProvider) Permissions(*Config) []Permission { return nil }
+
 func (p *fakeProvider) Apply(_ context.Context, c Change) error {
 	if c.Want.Key == p.failOn && p.failOn != "" {
 		return errors.New("no luck")

@@ -36,3 +36,13 @@ var (
 var (
 	ErrAuthorName = errors.New("an author needs a name; pass --name")
 )
+
+var (
+	ErrNoDNS            = errors.New("the site file has no dns section; valjean init drafts one, and valjean dns import makes one")
+	ErrWhichDomain      = errors.New("the site file has several domains; pass --domain")
+	ErrImporting        = errors.New("adding records to the site file")
+	ErrUpdatingPages    = errors.New("updating the provider pages")
+	ErrReadingPages     = errors.New("reading the downloaded provider pages; valjean dns update replaces them")
+	ErrNeedsNewerPages  = errors.New("the newest provider pages need a newer version of Valjean")
+	ErrDownloadingPages = errors.New("downloading the provider pages")
+)

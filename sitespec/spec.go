@@ -9,6 +9,8 @@ import (
 	"gopkg.in/yaml.v3"
 
 	"github.com/mikeschinkel/go-dt"
+	"github.com/newclarity/valjean/services"
+	"github.com/newclarity/valjean/services/dns"
 )
 
 // Item actions.
@@ -36,8 +38,8 @@ type Spec struct {
 	// where missing media is downloaded from. Links to any of them become
 	// site-relative.
 	Domains []string `yaml:"domains"`
-	// Sources names the files to read.
-	Sources Sources `yaml:"sources"`
+	// Sources names the files to read. Only converting a site needs them.
+	Sources Sources `yaml:"sources,omitempty"`
 	// PostTypes lists the WordPress post types to convert; default post and page.
 	PostTypes []string `yaml:"post_types,omitempty"`
 	// Taxonomies maps WordPress taxonomy names (category, post_tag, ...) to
@@ -60,6 +62,12 @@ type Spec struct {
 	Items []*Item `yaml:"items,omitempty"`
 	// Redirects adds redirects from outside WordPress.
 	Redirects Redirects `yaml:"redirects,omitempty"`
+	// DNS describes the DNS of each domain, by domain, for `valjean dns` and
+	// `valjean services`.
+	DNS map[string]*dns.Section `yaml:"dns,omitempty"`
+	// Services says how to set up what is in front of the site, for
+	// `valjean services`.
+	Services *services.Config `yaml:"services,omitempty"`
 }
 
 // Sources names a site's input files. At least one of WXR or Dump is required.

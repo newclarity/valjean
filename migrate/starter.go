@@ -33,6 +33,8 @@ type StarterArgs struct {
 	// Warn, when set, is told of each site skipped because it names no
 	// home URL.
 	Warn func(format string, args ...any)
+	// DNS, when set, writes the dns: part of a site file.
+	DNS func(sf *StarterFile, hosts []string) (text string, err error)
 }
 
 // StarterFile is one site file to write.
@@ -196,6 +198,12 @@ func (sf *StarterFile) draft(args StarterArgs) (err error) {
 	}
 	for _, post := range result.Site.Posts {
 		sf.count(post, &sa)
+	}
+	if args.DNS != nil {
+		sa.DNS, err = args.DNS(sf, sa.Domains)
+		if err != nil {
+			goto end
+		}
 	}
 	sf.Text = sitespec.Starter(sa)
 end:

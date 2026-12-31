@@ -171,7 +171,7 @@ func (e envelope) failure(status int, method, path string) (err error) {
 	request = method + " " + path
 	switch {
 	case status == http.StatusUnauthorized || status == http.StatusForbidden || slices.ContainsFunc(e.Errors, isTokenError):
-		err = NewErr(ErrUnauthorized, "request", request, "needs", permission(path), "status", status, "errors", e.messages())
+		err = NewErr(ErrUnauthorized, "request", request, "needs", permission(method, path), "status", status, "errors", e.messages())
 	case status == http.StatusNotFound:
 		err = NewErr(ErrRequest, ErrNotFound, "request", request, "errors", e.messages())
 	case status >= 300 || !e.Success:
@@ -197,17 +197,31 @@ func (e envelope) messages() (s string) {
 	return s
 }
 
-// permission names the token permission a request needs, as the dashboard does.
-func permission(path string) (name string) {
+// The token permissions, as the dashboard names them.
+const (
+	zoneRead    = "Zone > Zone > Read"
+	zoneEdit    = "Zone > Zone > Edit"
+	dnsEdit     = "Zone > DNS > Edit"
+	singlesEdit = "Zone > Single Redirect > Edit"
+	listsEdit   = "Account > Account Filter Lists > Edit"
+	bulkEdit    = "Account > Bulk URL Redirects > Edit"
+)
+
+// permission names the token permission a request needs.
+func permission(method, path string) (name string) {
 	switch {
 	case strings.HasPrefix(path, "/accounts/") && strings.Contains(path, "/rules/lists"):
-		name = "Account > Account Filter Lists > Edit"
+		name = listsEdit
 	case strings.HasPrefix(path, "/accounts/"):
-		name = "Account > Bulk URL Redirects > Edit"
+		name = bulkEdit
 	case strings.Contains(path, "/rulesets"):
-		name = "Zone > Single Redirect > Edit"
+		name = singlesEdit
+	case strings.Contains(path, "/dns_records"):
+		name = dnsEdit
+	case method == http.MethodPost:
+		name = zoneEdit
 	default:
-		name = "Zone > Zone > Read"
+		name = zoneRead
 	}
 	return name
 }
