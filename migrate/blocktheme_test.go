@@ -76,7 +76,7 @@ INSERT INTO wp_term_relationships VALUES (10,1,0),(11,1,0),(12,1,0),(13,1,0),(14
 ` + strings.Join(extra, "\n")
 	for name, text := range map[string]string{
 		"db.sql":    dump,
-		"b.yaml":    "key: b\ndomains: [b.test]\nsources: {dump: db.sql}\n",
+		"b.yaml":    "key: b\ndomains: [b.test, b.example]\nsources: {dump: db.sql}\n",
 		"hugo.toml": config,
 	} {
 		err := os.WriteFile(filepath.Join(dir, name), []byte(text), 0o644)

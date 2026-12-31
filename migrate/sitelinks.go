@@ -2,6 +2,7 @@ package migrate
 
 import (
 	"html"
+	"net"
 	"net/url"
 	"regexp"
 	"strings"
@@ -40,6 +41,11 @@ func siteHomes(sites []*SitePlan) (homes []siteHome) {
 			homes = append(homes, siteHome{
 				site: sp, host: own, folder: strings.TrimRight(u.Path, "/"), origin: u.Scheme + "://" + u.Host,
 			})
+			// A development copy's folder is not the live site's: a path
+			// outside it was written for the live site, at its root.
+			if isDevHost(u) && strings.Trim(u.Path, "/") != "" {
+				homes = append(homes, siteHome{site: sp, host: own})
+			}
 		}
 		for _, d := range sp.Spec.Domains {
 			if bareHost(d) != own {
@@ -48,6 +54,21 @@ func siteHomes(sites []*SitePlan) (homes []siteHome) {
 		}
 	}
 	return homes
+}
+
+// devSuffixes end the host names that only work on a private network.
+var devSuffixes = []string{".localhost", ".local", ".test", ".lan", ".home", ".internal"}
+
+// isDevHost reports whether a home URL is that of a development copy.
+func isDevHost(u *url.URL) (dev bool) {
+	var host string
+
+	host = strings.ToLower(u.Hostname())
+	dev = u.Port() != "" || !strings.Contains(host, ".") || net.ParseIP(host) != nil
+	for _, suffix := range devSuffixes {
+		dev = dev || strings.HasSuffix(host, suffix)
+	}
+	return dev
 }
 
 // inFolder returns path as it is within the site, and whether it is there.
@@ -148,6 +169,11 @@ func (p *planner) rewriter(sp *SitePlan) func(string) string {
 			home = p.homeOf(sp)
 			if home != nil {
 				owner = p.ownerOf(home.host, base)
+			}
+			// Several development copies can share a host; the path is
+			// this site's own.
+			if owner != nil && owner.origin == "" && owner.site != sp {
+				owner = &siteHome{site: sp, host: home.host}
 			}
 		}
 		rel = base

@@ -134,18 +134,26 @@ func containsAny(s string, words []string) (found bool) {
 // entry whose parent is gone moves to the top level, as in WordPress.
 func (b *menuBuilder) classicItems(posts []*wpsrc.Post) (items []*menuItem) {
 	var byID map[int]*menuItem
+	var leftOut map[int]int
 	var parent *menuItem
 	var it *menuItem
+	var dropped, parentID int
 
 	posts = append([]*wpsrc.Post(nil), posts...)
 	sort.SliceStable(posts, func(i, j int) bool {
 		return posts[i].MenuOrder < posts[j].MenuOrder
 	})
 	byID = map[int]*menuItem{}
+	// leftOut has the parent of each entry whose category no page uses.
+	leftOut = map[int]int{}
 	for _, post := range posts {
+		dropped = len(b.dropped)
 		it = b.classicItem(post)
 		if it != nil {
 			byID[post.ID] = it
+		}
+		if len(b.dropped) > dropped {
+			leftOut[post.ID] = metaID(post, menuItemParent)
 		}
 	}
 	for _, post := range posts {
@@ -153,7 +161,17 @@ func (b *menuBuilder) classicItems(posts []*wpsrc.Post) (items []*menuItem) {
 		if it == nil {
 			continue
 		}
-		parent = byID[metaID(post, menuItemParent)]
+		// Children of an entry left out move up to its parent. The count
+		// guards against entries that are each other's parent.
+		parentID = metaID(post, menuItemParent)
+		for range leftOut {
+			up, ok := leftOut[parentID]
+			if !ok {
+				break
+			}
+			parentID = up
+		}
+		parent = byID[parentID]
 		if parent == nil || parent == it {
 			items = append(items, it)
 			continue

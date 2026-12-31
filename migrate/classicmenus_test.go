@@ -121,13 +121,13 @@ func TestThemeSettingsIgnoreCase(t *testing.T) {
 
 func TestLinksOfASiteInASubfolder(t *testing.T) {
 	links := []string{
-		"http://b.test/", "http://b.test/blog/", "http://www.b.test/blog", "http://b.test/blog/about/#us", "http://b.test/blogger/",
-		"/legal/", "/blog/contact/", "http://b.test/blog/?p=3&amp;x=1#top", "/blog/?page_id=4", "http://b.test/blog/?p=999",
-		"http://b.test/blog/wp-content/uploads/a.png", "#x", "https://other.test/a/",
+		"http://b.example/", "http://b.example/blog/", "http://www.b.example/blog", "http://b.example/blog/about/#us", "http://b.example/blogger/",
+		"/legal/", "/blog/contact/", "http://b.example/blog/?p=3&amp;x=1#top", "/blog/?page_id=4", "http://b.example/blog/?p=999",
+		"http://b.example/blog/wp-content/uploads/a.png", "#x", "https://other.test/a/",
 	}
 	want := []string{
-		"http://b.test/", "/", "/", "/about/#us", "http://b.test/blogger/",
-		"http://b.test/legal/", "/contact/", "/about/#top", "/contact/", "/?p=999",
+		"http://b.example/", "/", "/", "/about/#us", "http://b.example/blogger/",
+		"http://b.example/legal/", "/contact/", "/about/#top", "/contact/", "/?p=999",
 		"/blog/wp-content/uploads/a.png", "#x", "https://other.test/a/",
 	}
 	content := ""
@@ -137,12 +137,12 @@ func TestLinksOfASiteInASubfolder(t *testing.T) {
 	posts := append(bizPosts(), bizRow("6", "post", "links", "Links", content))
 	extra := `INSERT INTO wp_terms VALUES (50,'M','m',0);
 INSERT INTO wp_term_taxonomy VALUES (50,50,'nav_menu','',0,1);
-` + classicItemSQL(101, 1, 50, "Company", "custom", "custom", "101", "0", "http://b.test/") +
-		classicItemSQL(102, 2, 50, "Blog", "custom", "custom", "102", "0", "http://b.test/blog/") +
+` + classicItemSQL(101, 1, 50, "Company", "custom", "custom", "101", "0", "http://b.example/") +
+		classicItemSQL(102, 2, 50, "Blog", "custom", "custom", "102", "0", "http://b.example/blog/") +
 		classicItemSQL(103, 3, 50, "About", "post_type", "page", "3", "0", "") +
 		classicItemSQL(104, 4, 50, "Used", "taxonomy", "category", "4", "0", "") +
 		classicItemSQL(105, 5, 50, "Short", "custom", "custom", "105", "0", "/blog/?p=4")
-	plan, _ := buildBizPlan(t, "", ",(30,'home','http://b.test/blog','yes')", posts, extra)
+	plan, _ := buildBizPlan(t, "", ",(30,'home','http://b.example/blog','yes')", posts, extra)
 	body := pageByID(t, plan, 6).Body
 	for i, w := range want {
 		if !strings.Contains(body, "[x]("+w+")") {
@@ -153,7 +153,7 @@ INSERT INTO wp_term_taxonomy VALUES (50,50,'nav_menu','',0,1);
 	for _, l := range plan.Menus.Menus[0].Links {
 		got = append(got, l.Name+" "+l.PageRef+l.URL)
 	}
-	if want := "Company http://b.test/, Blog /, About /pages/about, Used /categories/used/, Short /pages/contact"; strings.Join(got, ", ") != want {
+	if want := "Company http://b.example/, Blog /, About /pages/about, Used /categories/used/, Short /pages/contact"; strings.Join(got, ", ") != want {
 		t.Errorf("menu = %s\nwant   %s", strings.Join(got, ", "), want)
 	}
 }
@@ -163,5 +163,44 @@ func TestShortlinkInContent(t *testing.T) {
 	plan, _ := buildBizPlan(t, "", ","+bizOptions, posts)
 	if got := pageByID(t, plan, 6).Body; got != "[a](/about/) [h](/)" {
 		t.Errorf("body = %s", got)
+	}
+}
+
+func TestLinksOfADevelopmentCopyInASubfolder(t *testing.T) {
+	for _, home := range []string{"http://localhost:8080/biz", "http://b.test/biz"} {
+		host := strings.TrimSuffix(home, "/biz")
+		posts := append(bizPosts(), bizRow("6", "post", "links", "Links",
+			`<a href="/about/">a</a> <a href="/gone/">a</a> <a href="/biz/contact/">a</a> <a href="`+host+`/contact/">a</a> <a href="`+home+`/about/">a</a>`))
+		extra := `INSERT INTO wp_terms VALUES (50,'M','m',0);
+INSERT INTO wp_term_taxonomy VALUES (50,50,'nav_menu','',0,1);
+` + classicItemSQL(101, 1, 50, "About", "custom", "custom", "101", "0", "/about") +
+			classicItemSQL(102, 2, 50, "Gone", "custom", "custom", "102", "0", "/gone")
+		plan, _ := buildBizPlan(t, "", ",(30,'home','"+home+"','yes')", posts, extra)
+		want := "[a](/about/) [a](/gone/) [a](/contact/) [a](/contact/) [a](/about/)"
+		if strings.Contains(home, "localhost") {
+			// The site file does not name localhost, so its URLs are left alone.
+			want = "[a](/about/) [a](/gone/) [a](/contact/) [a](" + host + "/contact/) [a](" + home + "/about/)"
+		}
+		if got := pageByID(t, plan, 6).Body; got != want {
+			t.Errorf("%s: body = %s\nwant %s", home, got, want)
+		}
+		links := plan.Menus.Menus[0].Links
+		if len(links) != 2 || links[0].PageRef != "/pages/about" || links[1].URL != "/gone" {
+			t.Errorf("%s: menu = %+v", home, links)
+		}
+	}
+}
+
+func TestChildrenOfAnEntryLeftOutMoveUp(t *testing.T) {
+	extra := `INSERT INTO wp_terms VALUES (50,'M','m',0);
+INSERT INTO wp_term_taxonomy VALUES (50,50,'nav_menu','',0,1);
+` + classicItemSQL(101, 1, 50, "Top", "post_type", "page", "3", "0", "") +
+		classicItemSQL(102, 2, 50, "Mid", "taxonomy", "category", "3", "101", "") +
+		classicItemSQL(103, 3, 50, "Mid2", "taxonomy", "category", "3", "102", "") +
+		classicItemSQL(104, 4, 50, "Leaf", "post_type", "page", "4", "103", "")
+	plan, _ := buildBizPlan(t, "", ","+bizOptions, bizPosts(), extra)
+	links := plan.Menus.Menus[0].Links
+	if len(links) != 2 || links[1].Name != "Leaf" || links[1].Parent == "" || links[1].Parent != links[0].Identifier {
+		t.Errorf("menu = %+v", links)
 	}
 }
